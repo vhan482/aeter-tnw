@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — registry-first navigation
+
+PR26 deployed: build, API health/readiness, matching frontend checksums and post-merge CI verified. User requests switching the Members tabs to avoid guild leader confusion. Member Registry is first and default on initial load and when entering Members from another module; Guild Dossier remains second. No backend, schema, synchronization or historical data changes. Browser acceptance pending.
+
+
 ## December 8 — Guild Dossier and registry enrollment
 
 PR25 deployed, build/health/origin verified; CI results unavailable at previous check. User requests registry reflect latest Dossier and rename growth tab. Latest capture (fallback upload) is read-only source for observed class/rank/GR; existing matched IDs stay intact, absent names retained. Reviewed explicit bulk enrollment creates canonical UUID profiles for selected distinct new names, audited source row/snapshot, transaction locks and revalidation; aliases/case collisions need manual review. No automatic rename/left/status/profile overwrite or verified weekly GR insertion. Existing snapshot data preserved; no migration. CI and browser acceptance pending.
