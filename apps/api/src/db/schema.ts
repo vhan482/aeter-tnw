@@ -1,3 +1,4 @@
+import type {MemberExportRow,Resolution} from '../roster/workbook.js';
 import type {ExportRow} from '../league/workbook.js';
 import { customType, boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -350,3 +351,29 @@ export const leagueWhaleTags=pgTable('league_whale_tags',{
   updatedBy:uuid('updated_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
   updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()
 },table=>[uniqueIndex('league_whale_identity_uidx').on(table.guild,table.player)]);
+
+/** Immutable native member export, independent of verified weekly GR and roster lifecycle. */
+export const memberWorkbookImports=pgTable('member_workbook_imports',{
+  id:uuid('id').primaryKey().defaultRandom(),
+  originalName:varchar('original_name',{length:160}).notNull(),
+  sha256:varchar('sha256',{length:64}).notNull(),
+  bytes:integer('bytes').notNull(),
+  workbook:workbookBytes('workbook').notNull(),
+  rows:jsonb('rows').$type<MemberExportRow[]>().notNull(),
+  rowCount:integer('row_count').notNull(),
+  capturedAt:timestamp('captured_at',{withTimezone:true}),
+  notes:varchar('notes',{length:2000}),
+  uploadedBy:uuid('uploaded_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
+  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
+},table=>[uniqueIndex('member_workbook_sha_uidx').on(table.sha256)]);
+
+/** Append-only officer decisions for a specific chronological snapshot pair. */
+export const memberSnapshotReviews=pgTable('member_snapshot_reviews',{
+  id:uuid('id').primaryKey().defaultRandom(),
+  currentId:uuid('current_id').notNull().references(()=>memberWorkbookImports.id,{onDelete:'restrict'}),
+  baselineId:uuid('baseline_id').notNull().references(()=>memberWorkbookImports.id,{onDelete:'restrict'}),
+  version:integer('version').notNull(),
+  resolutions:jsonb('resolutions').$type<Resolution[]>().notNull(),
+  reviewedBy:uuid('reviewed_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
+  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
+},table=>[uniqueIndex('member_snapshot_review_version_uidx').on(table.currentId,table.baselineId,table.version)]);

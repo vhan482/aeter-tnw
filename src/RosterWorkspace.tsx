@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import './roster-workspace.css';
 import { AttendanceView, ActionCenterView } from './Phase3Workspace';
 import { MirrorWorldView } from './MirrorWorldWorkspace';
+import {MemberGrowthView} from './MemberGrowthWorkspace';
 import { GuildLeagueView } from './GuildLeagueWorkspace';
 
 type Role = 'GUILD_LEADER' | 'OFFICER' | 'CLERK';
@@ -72,7 +73,7 @@ function Field({title,value,onChange}:{title:string;value:string|null;onChange:(
 export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onExpired}:{
   officer:Officer;onSignOut:()=>void;onManageOfficers:()=>void;onExpired:()=>void
 }){
-  const [section,setSection]=useState<'members'|'attendance'|'actions'|'mirror'|'league'>('members');
+  const [section,setSection]=useState<'members'|'growth'|'attendance'|'actions'|'mirror'|'league'>('members');
   const [members,setMembers]=useState<Member[]>([]);
   const [total,setTotal]=useState(0);
   const [selectedId,setSelectedId]=useState<string|null>(null);
@@ -210,6 +211,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
       <button type="button" className={section==='members'?'roster-nav-active':'roster-nav-muted'} onClick={()=>setSection('members')}>
         ▦ <span>Member Registry</span>
       </button>
+      <button type="button" className={section==='growth'?'roster-nav-active':'roster-nav-muted'} onClick={()=>setSection('growth')}>↗ <span>Member Growth</span></button>
       <button type="button" className={section==='attendance'?'roster-nav-active':'roster-nav-muted'} onClick={()=>setSection('attendance')}>
         ◷ <span>Attendance</span>
       </button>
@@ -321,7 +323,8 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
             <button onClick={()=>{setShowImport(false);setApproval(false);}}>Cancel</button></div>
         </div>
       </div>}
-      </>:section==='attendance'?<AttendanceView officer={officer} onExpired={onExpired}/>:
+      </>:section==='growth'?<MemberGrowthView onExpired={onExpired}/>:
+      section==='attendance'?<AttendanceView officer={officer} onExpired={onExpired}/>:
       section==='actions'?<ActionCenterView officer={officer} onExpired={onExpired}/>:
       section==='mirror'?<MirrorWorldView officer={officer} onExpired={onExpired}/>:
  <GuildLeagueView onExpired={onExpired}/>}

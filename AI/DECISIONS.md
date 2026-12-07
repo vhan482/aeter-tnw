@@ -1,5 +1,15 @@
 # Decision Register
 
+## December 8 — reviewed membership changes
+
+D-V2-13: Missing names alone are not evidence of leaving or joining. Officers explicitly confirm new/left or connect two unmatched old/new names. Decisions apply to the chosen chronological pair, are reversible and versioned separately from immutable workbook bytes. Zero Gear Score treated as unknown for growth, source value retained. No global alias merge or canonical roster lifecycle changes yet.
+
+
+## December 8 — native member growth snapshots
+
+D-V2-12: User requests dated roster workbook snapshots and historical GR comparison, excludes online status. Use separate immutable snapshots from canonical members/verified weekly GR, explicit Gear Score review, exact normalized character-name matching only, optional capture date, actual upload timestamp. No automatic member lifecycle changes, no inferred permanent Id. Cross-module identity reconciliation deferred.
+
+
 ## December 8 — whale-aware review benchmark
 
 D-V2-11 supersedes listing-only limitation of D-V2-10: user requests marked whales excluded from damage review. Keep listing filter independent, default peer-review exclusion on for saved matches; officers may explicitly select all-player peer review. Marked subjects receive no review flags/highlights in exclusion mode; both guilds' marked players are removed from all individual peer benchmarks. Full-match class totals remain unfiltered. Preserve coverage and role/context safeguards. No auto classification or source mutation.
