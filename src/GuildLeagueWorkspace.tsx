@@ -162,7 +162,7 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
       <h1>Guild League</h1>
       <p>Record Main and Sub battlefield screenshots. DPS, Support and Strategy tabs combine by guild member identity—not row order.</p>
     </header>
-    <LeagueExportPreview/>
+    <LeagueExportPreview matches={matches} onExpired={onExpired}/>
     {error&&<p className="phase-error" role="alert">{error}</p>}
     {notice&&<p className="phase-success" role="status">{notice}</p>}
     <div className="league-layout">

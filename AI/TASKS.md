@@ -1,5 +1,11 @@
 # Implementation Backlog
 
+## Shared native export increment
+
+- [ ] GL-01b: reviewed save and original download, immutable match-scoped row snapshots, server reparse, shared history; CI/live validation pending.
+- [ ] GL-01c: audited replacements, identity mapping and cross-match analytics; not part of first persistence slice.
+
+
 ## December 7 — active release increments
 
 - [x] GL-01a / GL-03 browser-only lineup preview merged in PR #12; CI passed. Live acceptance pending.

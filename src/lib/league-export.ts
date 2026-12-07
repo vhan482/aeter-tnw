@@ -81,3 +81,31 @@ export function metricDisplay(b:MetricBucket,average:boolean):string{
   const scaled=(b.total*100n+BigInt(b.known)/2n)/BigInt(b.known);
   return (scaled/100n).toLocaleString('en-US')+'.'+String(scaled%100n).padStart(2,'0');
 }
+
+/** Peer cohort: same battlefield and class; own-guild average excludes the
+ * selected entry. Missing observations never enter the denominator. */
+export function playerPeerMetrics(rows:ExportRow[],player:ExportRow,metric:ExportMetric){
+  const own:MetricBucket={entries:0,known:0,total:0n};
+  const other:MetricBucket={entries:0,known:0,total:0n};
+  for(const r of rows){
+    if(r.field!==player.field||r.job!==player.job)continue;
+    if(r.guild===player.guild&&r.player===player.player)continue;
+    const bucket=r.guild===player.guild?own:other;
+    bucket.entries++;
+    const value=r.metrics[metric];
+    if(value!==null&&value!==undefined){bucket.known++;bucket.total+=BigInt(value);}
+  }
+  return {own,other};
+}
+export function comparePlayerMetric(a:ExportRow,b:ExportRow,metric:ExportMetric,ascending=false){
+  const x=a.metrics[metric],y=b.metrics[metric];
+  if(x==null&&y!=null)return 1;
+  if(y==null&&x!=null)return -1;
+  if(x!=null&&y!=null&&x!==y)return ascending?x-y:y-x;
+  return a.player.localeCompare(b.player)||a.guild.localeCompare(b.guild)||a.field.localeCompare(b.field);
+}
+
+/** User-confirmed display terminology; source keys and original XLSX remain unchanged. */
+export function exportMetricLabel(key:string):string{
+  return key==='Endure'?'Damage Taken':key;
+}

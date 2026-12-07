@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import pg from 'pg';
 import request from 'supertest';
+import ExcelJS from 'exceljs';
+import {exportHeaders,parseWorkbook} from './league/workbook.js';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { hashPassword } from './auth/password.js';
 import { members,memberAliases,officerAccounts,officerSessions,officerAudit,
-  leagueMatches,leaguePlayerTabResults,leaguePlayerTabHistory } from './db/schema.js';
+  leagueMatches,leaguePlayerTabResults,leaguePlayerTabHistory,leagueWorkbookImports } from './db/schema.js';
 import { mergeLeagueRows, type LeagueTabRow } from './league/metrics.js';
 
 const url=process.env.AUTH_TEST_DATABASE_URL;
@@ -23,6 +25,7 @@ test('League: authenticated Main/Sub capture, identity merge, audited correction
   async function cleanup(){
     await db.delete(leaguePlayerTabHistory);
     await db.delete(leaguePlayerTabResults);
+    await db.delete(leagueWorkbookImports);
     await db.delete(leagueMatches);
     await db.delete(memberAliases);
     await db.delete(members);
@@ -54,6 +57,53 @@ test('League: authenticated Main/Sub capture, identity merge, audited correction
     const created=await clerk.post(root+'/matches').set('Origin',origin)
       .send(metadata).expect(201);
     const matchId=created.body.match.id as string;
+
+    // Native XLSX snapshots are shared and retain exact source bytes.
+    async function fixture(opponent:string,damage=9_500_000_000){
+      const workbook=new ExcelJS.Workbook();
+      for(const field of ['Main','Sub']){
+        const sheet=workbook.addWorksheet(field);
+        sheet.addRow([...exportHeaders]);
+        sheet.addRow(['Aeternum','試験?','Scholar',0,null,damage,0,0,0,0,0,0,0,0,0]);
+        sheet.addRow([opponent,'Synthetic rival','Creator',1,2,0,0,0,0,0,0,0,0,0,0]);
+      }
+      return Buffer.from(await workbook.xlsx.writeBuffer());
+    }
+    const bytes=await fixture(metadata.opponentGuild);
+    const parsedWorkbook=await parseWorkbook(bytes);
+    assert.equal(parsedWorkbook.length,4);
+    assert.equal(parsedWorkbook[0].metrics['Player Damage'],9_500_000_000);
+    assert.equal(parsedWorkbook[0].metrics.Assist,null);
+    const workbookEndpoint=root+'/matches/'+matchId+'/workbook';
+    await request(app).get(root+'/workbooks').expect(401);
+    await request(app).post(workbookEndpoint).field('reviewed','true').attach('workbook',bytes,'sample.xlsx').expect(401);
+    await clerk.post(workbookEndpoint).field('reviewed','true').attach('workbook',bytes,'sample.xlsx').expect(403);
+    await clerk.post(workbookEndpoint).set('Origin',origin).field('reviewed','false').attach('workbook',bytes,'sample.xlsx').expect(400);
+    await clerk.post(workbookEndpoint).set('Origin',origin).field('reviewed','true').attach('workbook',Buffer.from('not xlsx'),'sample.xlsx').expect(422);
+    await clerk.post(workbookEndpoint).set('Origin',origin).field('reviewed','true').attach('workbook',await fixture('Wrong Guild'),'sample.xlsx').expect(422);
+    const saved=await clerk.post(workbookEndpoint).set('Origin',origin).field('reviewed','true').attach('workbook',bytes,'sample.xlsx').expect(201);
+    const savedId=saved.body.workbook.id;
+    assert.equal(saved.body.workbook.rowCount,4);
+    assert.equal(saved.body.workbook.workbook,undefined);
+    assert.equal(saved.body.workbook.rows,undefined);
+    await clerk.post(workbookEndpoint).set('Origin',origin).field('reviewed','true').attach('workbook',bytes,'sample.xlsx').expect(409);
+    const duplicateMatch=await leader.post(root+'/matches').set('Origin',origin).send(metadata).expect(201);
+    await leader.post(root+'/matches/'+duplicateMatch.body.match.id+'/workbook').set('Origin',origin).field('reviewed','true').attach('workbook',bytes,'sample.xlsx').expect(409);
+    const historyWorkbooks=await leader.get(root+'/workbooks').expect(200);
+    assert.equal(historyWorkbooks.body.workbooks.length,1);
+    assert.equal(historyWorkbooks.body.workbooks[0].uploader,'Clerk');
+    const reopened=await leader.get(root+'/workbooks/'+savedId).expect(200);
+    assert.deepEqual(reopened.body.workbook.rows,parsedWorkbook);
+    assert.equal(reopened.body.workbook.workbook,undefined);
+    await request(app).get(root+'/workbooks/'+savedId+'/file').expect(401);
+    const downloaded=await leader.get(root+'/workbooks/'+savedId+'/file').buffer(true)
+      .parse((response,callback)=>{
+        const chunks:Buffer[]=[];response.on('data',chunk=>chunks.push(Buffer.from(chunk)));
+        response.on('end',()=>callback(null,Buffer.concat(chunks)));
+      }).expect(200);
+    assert.deepEqual(downloaded.body,bytes);
+    assert.equal((await leader.get(root+'/matches/'+matchId).expect(200)).body.observations.length,0);
+
     const endpoint=root+'/matches/'+matchId+'/tab-results';
     const dps=(memberId:string,rank:number)=>({
       memberId,battlefield:'MAIN',tab:'DPS',
