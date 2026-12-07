@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — retire Guild League manual entry UI and scope review flags
+
+User approved native XLSX-only League workspace; removed screenshot/manual creation, OCR, correction and results forms from the UI, not the historical records or API. No legacy roster/detail fetches. PR #16 merged at e847f29 and user screenshot confirms previous legacy fallback rendered live. Review flags now off by default and require explicit class and separate contribution metric; display sorting never enables review, changing class resets review, no inferred roles. Positive highlights and all recorded metrics remain. No backend/schema changes; CI and browser acceptance pending.
+
+
 ## December 7 — contextual review flags and export-first workspace
 
 User requested low-average flags and removal of redundant screenshot forms from the main workflow. PR 15 adds selected-metric own-class/own-guild review prompts at 30% or more below a positive peer average, with existing 3-known-peer and 75% coverage rules; filtered view and inline explanation. No automatic action/case or persisted grade. Native XLSX preview now creates/selects the match inline (opponent derived from file, explicit Manila event time, optional stage/result). Old screenshot creation, input, OCR, corrections and results grouped in a default-collapsed legacy fallback, without deleting data or combining sources. Frontend-only; CI/live acceptance pending.

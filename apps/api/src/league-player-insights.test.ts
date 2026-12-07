@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {contributionInsight,playerContributionInsights,lowContributionFlag,playerReviewFlag} from '../../../src/lib/league-player-insights.ts';
+import {contributionInsight,playerContributionInsights,lowContributionFlag,playerReviewFlag,scopedPlayerReviewFlag} from '../../../src/lib/league-player-insights.ts';
 import type {ExportRow,MetricBucket} from '../../../src/lib/league-export.ts';
 const peer=(total:bigint,known=3,entries=3):MetricBucket=>({total,known,entries});
 test('Contribution tiers use exact ratios and meaningful labels',()=>{
@@ -50,4 +50,17 @@ test('Review flag uses own guild peers in the same class and field, not opponent
     row('Rival','Opponent','Priest','MAIN',0)];
   assert.equal(playerReviewFlag(rows,target,'Revive')?.label,'Revives: 30% below peer average');
   assert.equal(playerReviewFlag(rows,target,'Kill'),null);
+});
+
+test('Opt-in scoped review avoids flags in normal browsing and other classes',()=>{
+  const row=(player:string,job:string,damage:number,heal:number):ExportRow=>({player,guild:'Aeternum',job,field:'MAIN',row:1,metrics:{'Player Damage':damage,Heal:heal}});
+  const priest=row('Support','Priest',0,100);
+  const creator=row('Damage','Creator',5,0);
+  const rows=[priest,creator,...['A','B','C'].map(n=>row(n,'Priest',100,100)),...['D','E','F'].map(n=>row(n,'Creator',100,0))];
+  assert.equal(scopedPlayerReviewFlag(rows,priest,'','Player Damage'),null);
+  assert.equal(scopedPlayerReviewFlag(rows,priest,'Priest',''),null);
+  assert.equal(scopedPlayerReviewFlag(rows,priest,'Creator','Player Damage'),null);
+  assert.equal(scopedPlayerReviewFlag(rows,priest,'Priest','Heal'),null);
+  assert.equal(scopedPlayerReviewFlag(rows,creator,'Creator','Player Damage')?.label,'Player Damage: 95% below peer average');
+  assert.equal(scopedPlayerReviewFlag(rows,priest,'Priest','Endure'),null);
 });

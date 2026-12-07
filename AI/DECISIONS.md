@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 8 — Guild League workbook-only UI
+
+D-V2-08: Retire League screenshot/manual entry interface in favor of native XLSX; retain historical tables and existing API compatibility. Other modules' OCR unaffected. Low contribution flags are opt-in, one explicitly selected class and independent review metric, not inferred role or universal DPS ranking. Default normal browsing has no flags; select relevant metrics per class/assignment.
+
+
 ## December 7 — confirmed Guild League metric terminology
 
 D-V2-07: User confirms Endure = Damage Taken. Use Damage Taken for display; retain Endure as the native header and stored metric key for provenance and compatibility. No schema migration or data conversion. Monster remains unverified.
