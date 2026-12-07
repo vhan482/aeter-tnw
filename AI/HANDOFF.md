@@ -1,5 +1,9 @@
 # Agent Handoff / Current Project State
 
+## December 8 — sticky League filters and interaction polish
+
+User screenshot confirms PR 19 compact match header visible in production. New frontend-only increment moves the single shared battlefield/display control surface into a sticky row bounded by the analysis region; source and identity stay in normal flow. Display settings use a bounded popover, outside click/Escape/Done dismissal. Responsive wrap and short-height fallback; hover accents/lifts only on pointer devices and reduced-motion opt-out. Existing analytics and state unchanged; CI and viewport/scroll acceptance pending.
+
 ## December 8 — compact match and player analytics
 
 Production c121fbd confirmed built, migration count 9, API healthy/ready and matching origin/published index checksum; user screenshot confirms saved 267-entry workbook displayed. New frontend-only PR condenses analysis into match identity/result, segmented battlefield selector, entry counts and collapsed display/source settings. Existing controls, notes, source rows and download remain accessible. Player accordion uses compact inline highlights, grouped combat/support and objective metric tables (side-by-side when container width permits), exact values and inline coverage; explanations collapsed. No metric calculation, role flags, API or schema changes. CI and live viewport acceptance pending.
