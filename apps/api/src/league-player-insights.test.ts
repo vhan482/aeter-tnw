@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {contributionInsight,playerContributionInsights} from '../../../src/lib/league-player-insights.ts';
+import {contributionInsight,playerContributionInsights,lowContributionFlag,playerReviewFlag} from '../../../src/lib/league-player-insights.ts';
 import type {ExportRow,MetricBucket} from '../../../src/lib/league-export.ts';
 const peer=(total:bigint,known=3,entries=3):MetricBucket=>({total,known,entries});
 test('Contribution tiers use exact ratios and meaningful labels',()=>{
@@ -30,4 +30,24 @@ test('Highlights stay within class, guild scope and field and exclude self',()=>
     row('Opposing one','Opponent','Priest','MAIN',4),row('Opposing two','Opponent','Priest','MAIN',4),row('Opposing three','Opponent','Priest','MAIN',4)];
   assert.equal(playerContributionInsights(rows,target,'own')[0].label,'Revives: 10× peer average');
   assert.equal(playerContributionInsights(rows,target,'other')[0].label,'Revives: 5× peer average');
+});
+
+test('Low review flags are exact, metric-specific and require comparable observations',()=>{
+  assert.equal(lowContributionFlag('Player Damage',71,peer(300n)),null);
+  assert.equal(lowContributionFlag('Player Damage',70,peer(300n))?.label,'Player Damage: 30% below peer average');
+  assert.equal(lowContributionFlag('Revive',0,peer(6n))?.label,'Revives: 100% below peer average');
+  assert.equal(lowContributionFlag('Revive',null,peer(6n)),null);
+  assert.equal(lowContributionFlag('Revive',0,peer(0n)),null);
+  assert.equal(lowContributionFlag('Revive',0,peer(6n,2,2)),null);
+  assert.equal(lowContributionFlag('Revive',0,peer(6n,3,5)),null);
+  for(const metric of ['Endure','Deaths','Monster'] as const)assert.equal(lowContributionFlag(metric,0,peer(6n)),null);
+});
+test('Review flag uses own guild peers in the same class and field, not opponent values',()=>{
+  const row=(player:string,guild:string,job:string,field:'MAIN'|'SUB',value:number):ExportRow=>({player,guild,job,field,row:1,metrics:{Revive:value}});
+  const target=row('Selected','Aeternum','Priest','MAIN',7);
+  const rows=[target,...['One','Two','Three'].map(n=>row(n,'Aeternum','Priest','MAIN',10)),
+    row('Different class','Aeternum','Creator','MAIN',0),row('Other field','Aeternum','Priest','SUB',0),
+    row('Rival','Opponent','Priest','MAIN',0)];
+  assert.equal(playerReviewFlag(rows,target,'Revive')?.label,'Revives: 30% below peer average');
+  assert.equal(playerReviewFlag(rows,target,'Kill'),null);
 });

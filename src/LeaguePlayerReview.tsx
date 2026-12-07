@@ -1,18 +1,22 @@
 import {Fragment,useId,useMemo,useState} from 'react';
 import {exportMetricLabel,performanceMetrics,playerPeerMetrics,comparePlayerMetric,metricDisplay,type ExportRow,type ExportMetric,type ExportBattlefield} from './lib/league-export';
 
-import {playerContributionInsights,INSIGHT_MIN_PEERS,INSIGHT_MIN_COVERAGE} from './lib/league-player-insights';
+import {playerContributionInsights,playerReviewFlag,REVIEW_BELOW_PERCENT,INSIGHT_MIN_PEERS,INSIGHT_MIN_COVERAGE,type PlayerReviewFlag} from './lib/league-player-insights';
 
 const fmt=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('en-US');
 const key=(row:ExportRow)=>row.field+':'+row.row;
 const PAGE_SIZE=25;
 
-function PlayerDetail({player,rows,id}:{player:ExportRow;rows:ExportRow[];id:string}){
+function PlayerDetail({player,rows,id,flag}:{player:ExportRow;rows:ExportRow[];id:string;flag:PlayerReviewFlag|null}){
   const [cohort,setCohort]=useState<'own'|'other'>('own');
   const insights=useMemo(()=>playerContributionInsights(rows,player,cohort),[rows,player,cohort]);
   return <section className="league-player-detail" id={id} aria-label={player.player+' performance details'}>
       <h4>{player.player} · {player.job}</h4>
       <p className="roster-note">{player.guild} · {player.field} · Source row {player.row}. Compare the same class and battlefield; own-guild peers exclude this entry. Coverage shows known/recorded entries. No average is inferred for an empty cohort.</p>
+      {flag&&<div className="league-review-flag-detail">
+        <strong>⚑ Flagged for review · {flag.label}</strong>
+        <p className="roster-note">Recorded value: {fmt(flag.value)} · Own guild class peer average: {metricDisplay({entries:flag.entries,known:flag.known,total:flag.peerTotal},true)} · {flag.known}/{flag.entries} peers known. Check role, assignments, fight time and other contributions before drawing conclusions. This is a metric-level review prompt, not a disciplinary finding.</p>
+      </div>}
       <div className="league-player-insights">
         <div className="league-insight-heading">
           <h5>Contribution highlights</h5>
@@ -44,39 +48,52 @@ export function LeaguePlayerReview({rows,field,opponent}:{rows:ExportRow[];field
   const [query,setQuery]=useState('');
   const [metric,setMetric]=useState<ExportMetric>('Player Damage');
   const [ascending,setAscending]=useState(false);
+  const [flaggedOnly,setFlaggedOnly]=useState(false);
   const [page,setPage]=useState(0);
   const [selected,setSelected]=useState('');
   const jobs=useMemo(()=>[...new Set(rows.filter(r=>field==='ALL'||r.field===field).map(r=>r.job))].sort(),[rows,field]);
-  const filtered=useMemo(()=>rows.filter(r=>(field==='ALL'||r.field===field)&&(!guild||r.guild===guild)&&(!job||r.job===job)&&(!query.trim()||r.player.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
-    .sort((a,b)=>comparePlayerMetric(a,b,metric,ascending)),[rows,field,guild,job,query,metric,ascending]);
+  const flags=useMemo(()=>{
+    const map=new Map<string,PlayerReviewFlag>();
+    for(const r of rows){
+      if((field!=='ALL'&&r.field!==field)|| (guild&&r.guild!==guild))continue;
+      const flag=playerReviewFlag(rows,r,metric);
+      if(flag)map.set(key(r),flag);
+    }
+    return map;
+  },[rows,field,guild,metric]);
+  const filtered=useMemo(()=>rows.filter(r=>(field==='ALL'||r.field===field)&&(!guild||r.guild===guild)&&(!job||r.job===job)&&(!query.trim()||r.player.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(!flaggedOnly||flags.has(key(r))))
+    .sort((a,b)=>comparePlayerMetric(a,b,metric,ascending)),[rows,field,guild,job,query,metric,ascending,flaggedOnly,flags]);
   const current=Math.min(page,Math.max(0,Math.ceil(filtered.length/PAGE_SIZE)-1));
   const detailPrefix=useId();
   function reset(){setPage(0);setSelected('');}
   return <section className="league-class-performance">
     <h3>Individual player performance reviewer</h3>
-    <p className="roster-note">Review recorded contributions by guild, class and player. Uses the battlefield selected above. Combined mode keeps Main and Sub entries separate. Sorting is numeric, not a performance verdict.</p>
+    <p className="roster-note">Review recorded contributions by guild, class and player. Uses the battlefield selected above. Combined mode keeps Main and Sub entries separate. Sorting is numeric, not a performance verdict. Flags assess only the selected metric against the player's own-guild class peers.</p>
     <div className="league-export-controls">
       <label>Guild<select value={guild} onChange={e=>{setGuild(e.target.value);reset();}}><option value="Aeternum">Aeternum</option><option value={opponent}>{opponent}</option><option value="">Both guilds</option></select></label>
       <label>Class<select value={job} onChange={e=>{setJob(e.target.value);reset();}}><option value="">All classes</option>{(job&&!jobs.includes(job)?[job,...jobs]:jobs).map(j=><option key={j}>{j}</option>)}</select></label>
       <label>Player search<input type="search" maxLength={128} value={query} placeholder="Character name" onChange={e=>{setQuery(e.target.value);reset();}}/></label>
       <label>Metric<select value={metric} onChange={e=>{setMetric(e.target.value as ExportMetric);reset();}}>{performanceMetrics.map(m=><option key={m} value={m}>{exportMetricLabel(m)}</option>)}</select></label>
       <label>Sort<select value={ascending?'asc':'desc'} onChange={e=>{setAscending(e.target.value==='asc');reset();}}><option value="desc">Highest first</option><option value="asc">Lowest first</option></select></label>
+      <label>Review filter<select value={flaggedOnly?'flagged':'all'} onChange={e=>{setFlaggedOnly(e.target.value==='flagged');reset();}}><option value="all">All players</option><option value="flagged">Flagged for review only</option></select></label>
     </div>
-    <p role="status">{filtered.length} matching battlefield entries</p>
+    <p className="roster-note">A contribution at least {REVIEW_BELOW_PERCENT}% below the selected metric's peer average is flagged only with {INSIGHT_MIN_PEERS}+ known peers and {INSIGHT_MIN_COVERAGE}%+ coverage. Choose a metric relevant to the player's assignment. Deaths, Damage Taken and Monster are not graded; a missing value or zero peer average cannot generate a low flag.</p>
+    <p role="status">{filtered.length} matching battlefield entries · {filtered.filter(r=>flags.has(key(r))).length} flagged for this metric</p>
     <div className="league-merged-table league-player-table">
       <table><thead><tr><th>Player</th><th>Guild</th><th>Class</th><th>Field</th><th>{exportMetricLabel(metric)}</th><th>Review</th></tr></thead>
       <tbody>{filtered.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE).map(r=>{
         const expanded=selected===key(r);
+        const flag=flags.get(key(r))??null;
         const id=detailPrefix+'-'+r.field+'-'+r.row;
         return <Fragment key={key(r)}>
           <tr className={expanded?'league-player-expanded':''}>
-            <td>{r.player}</td><td>{r.guild}</td><td>{r.job}</td><td>{r.field}</td><td>{fmt(r.metrics[metric])}</td>
+            <td>{r.player}{flag&&<small className="league-review-flag">⚑ Flagged for review</small>}</td><td>{r.guild}</td><td>{r.job}</td><td>{r.field}</td><td>{fmt(r.metrics[metric])}</td>
             <td><button type="button" aria-label={(expanded?'Close review for ':'Review ')+r.player+' ('+r.field+')'} aria-expanded={expanded} aria-controls={expanded?id:undefined} onClick={()=>setSelected(old=>old===key(r)?'':key(r))}>
               {expanded?'Close ▴':'Review ▾'}
             </button></td>
           </tr>
           {expanded&&<tr className="league-player-detail-row"><td colSpan={6}>
-            <PlayerDetail player={r} rows={rows} id={id}/>
+            <PlayerDetail player={r} rows={rows} id={id} flag={flag}/>
           </td></tr>}
         </Fragment>;
       })}</tbody></table>

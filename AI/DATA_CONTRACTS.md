@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Contextual review prompts
+
+Low-contribution flag is calculated only for the selected contribution metric, against same-class/same-field own-guild peers, excluding self. At least 30% below a positive peer average, 3 known peers and 75% coverage. Explicit zero may qualify; missing values, zero baselines, Deaths, Damage Taken and Monster cannot. A flag is a contextual human-review prompt, never a case, score or penalty. No persistence. Threshold is initial UI heuristic, not a validated performance standard.
+
+
 ## Player contribution highlights
 
 Computed match-local display tags only. Compare the selected entry to same-class same-battlefield peers in the selected guild (own excludes self). Minimum 3 known peers and 75% known coverage. Positive contribution metrics: kills, assists, player/building damage, healing, revives, flag repairs, boss kills/damage. Thresholds +20% above average, +50% standout, 2× exceptional, calculated exactly using BigInt; displayed percentages/multipliers round down. Zero baseline with positive value is descriptive, not a tier of merit. Missing or insufficient data suppresses tag. Damage Taken, Deaths, Monster remain contextual/ungraded. These thresholds are UI heuristics, not validated game-performance scores.

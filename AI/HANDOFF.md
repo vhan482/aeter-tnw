@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 7 — contextual review flags and export-first workspace
+
+User requested low-average flags and removal of redundant screenshot forms from the main workflow. PR 15 adds selected-metric own-class/own-guild review prompts at 30% or more below a positive peer average, with existing 3-known-peer and 75% coverage rules; filtered view and inline explanation. No automatic action/case or persisted grade. Native XLSX preview now creates/selects the match inline (opponent derived from file, explicit Manila event time, optional stage/result). Old screenshot creation, input, OCR, corrections and results grouped in a default-collapsed legacy fallback, without deleting data or combining sources. Frontend-only; CI/live acceptance pending.
+
+
 ## December 7 — match-local player contribution highlights
 
 User requested tier-like descriptive tags inside the accordion. This frontend-only increment offers own-guild or opponent same-class same-field peer benchmarks, excluding the selected entry, with 3+ known peers and at least 75% coverage. Default positive contribution thresholds +20% / +50% / 2×; zero baseline uses raw numbers, never infinity. Damage Taken, Deaths and Monster stay contextual in the full table. No overall grade, disciplinary judgment or persisted tag; recomputed from existing workbook rows. CI/live acceptance pending.
