@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — manual whale listing filter
+
+Officer demo accepted PR 21; user requests reversible whale toggle near player and filter, design deferred. Shared manual tags for saved workbook identities (exact guild + player name, no auto inference or cross-guild identity merge), persist across matches/fields, all authenticated League staff can mark/unmark under CSRF protection, last updater/time retained. Listing-only filter default off, class/peer/flags untouched, saved workbook rows unchanged. No tagging unsaved previews; refresh tags on demand. Migration 0009 required, CI and live acceptance pending.
+
+
 ## December 8 — unusual game values review
 
 User approved plain-language handling of negative game export metrics, potentially signed 32-bit overflow. Browser/server detect safe negative integers; default exclude, offer optional estimated unsigned recovery for damage/healing counters within signed int32 range only. Officer must confirm all decisions; server re-parses source and validates exact decision keys, recalculates replacement, stores raw/suggestion/action per row inside existing JSONB plus existing uploader/time. Original bytes unchanged; excluded values null, estimates marked in reviewer and source records. Non-integer/formula/unsafe/schema errors remain strict. Max 200 anomalies per workbook. No migration; backend restart required. CI and live acceptance pending.

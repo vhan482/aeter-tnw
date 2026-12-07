@@ -3,6 +3,8 @@ import {exportMetricLabel,performanceMetrics,playerPeerMetrics,comparePlayerMetr
 
 import {playerContributionInsights,scopedPlayerReviewFlag,reviewContributionMetrics,REVIEW_BELOW_PERCENT,INSIGHT_MIN_PEERS,INSIGHT_MIN_COVERAGE,type PlayerReviewFlag} from './lib/league-player-insights';
 
+import {filterWhaleListing,whaleKey} from './lib/league-whales';
+
 const fmt=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('en-US');
 const key=(row:ExportRow)=>row.field+':'+row.row;
 const PAGE_SIZE=25;
@@ -52,7 +54,7 @@ function PlayerDetail({player,rows,id,flag}:{player:ExportRow;rows:ExportRow[];i
 }
 
 
-export function LeaguePlayerReview({rows,field,opponent}:{rows:ExportRow[];field:ExportBattlefield|'ALL';opponent:string}){
+export function LeaguePlayerReview({rows,field,opponent,whaleKeys,whaleReady,whalePending,whaleError,savedWorkbook,excludeWhales,onExcludeWhales,onToggleWhale,onReloadWhales}:{rows:ExportRow[];field:ExportBattlefield|'ALL';opponent:string;whaleKeys:ReadonlySet<string>;whaleReady:boolean;whalePending:boolean;whaleError:string;savedWorkbook:boolean;excludeWhales:boolean;onExcludeWhales:(v:boolean)=>void;onToggleWhale:(row:ExportRow,marked:boolean)=>void;onReloadWhales:()=>void}){
   const [guild,setGuild]=useState('Aeternum');
   const [job,setJob]=useState('');
   const [query,setQuery]=useState('');
@@ -74,8 +76,10 @@ export function LeaguePlayerReview({rows,field,opponent}:{rows:ExportRow[];field
     }
     return map;
   },[rows,field,guild,job,reviewMetric,reviewActive]);
-  const filtered=useMemo(()=>rows.filter(r=>(field==='ALL'||r.field===field)&&(!guild||r.guild===guild)&&(!job||r.job===job)&&(!query.trim()||r.player.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(!flaggedOnly||flags.has(key(r))))
+  const matched=useMemo(()=>rows.filter(r=>(field==='ALL'||r.field===field)&&(!guild||r.guild===guild)&&(!job||r.job===job)&&(!query.trim()||r.player.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(!flaggedOnly||flags.has(key(r))))
     .sort((a,b)=>comparePlayerMetric(a,b,metric,ascending)),[rows,field,guild,job,query,metric,ascending,flaggedOnly,flags]);
+  const filtered=useMemo(()=>filterWhaleListing(matched,whaleKeys,excludeWhales),[matched,whaleKeys,excludeWhales]);
+  const hiddenWhaleCount=matched.length-filtered.length;
   const current=Math.min(page,Math.max(0,Math.ceil(filtered.length/PAGE_SIZE)-1));
   const detailPrefix=useId();
   function reset(){setPage(0);setSelected('');}
@@ -91,8 +95,14 @@ export function LeaguePlayerReview({rows,field,opponent}:{rows:ExportRow[];field
       <label>Review metric<select disabled={!job} value={reviewMetric} onChange={e=>{setReviewMetric(e.target.value as ExportMetric|'');setFlaggedOnly(false);reset();}}><option value="">{job?'Review flags off':'Choose a class first'}</option>{reviewContributionMetrics.map(m=><option key={m} value={m}>{exportMetricLabel(m)}</option>)}</select></label>
       {reviewActive&&<label>Review filter<select value={flaggedOnly?'flagged':'all'} onChange={e=>{setFlaggedOnly(e.target.value==='flagged');reset();}}><option value="all">All players</option><option value="flagged">Flagged for review only</option></select></label>}
     </div>
+    <div className="league-whale-controls">
+      <label><input type="checkbox" checked={excludeWhales} disabled={!whaleReady||whalePending} onChange={e=>{onExcludeWhales(e.target.checked);reset();}}/> Exclude whales from listing</label>
+      {savedWorkbook&&<button type="button" disabled={whalePending} onClick={onReloadWhales}>Refresh tags</button>}
+      <small>{!savedWorkbook?'Save the match to mark players.':!whaleReady?'Loading shared whale tags…':'Manual tags only. Peer averages and class totals are unchanged.'}</small>
+    </div>
+    {whaleError&&<p className="phase-error" role="alert">{whaleError}. Use Refresh tags to retry.</p>}
     {reviewActive?<p className="roster-note">Reviewing {job} · {exportMetricLabel(reviewMetric)}. Flags require at least {REVIEW_BELOW_PERCENT}% below own-guild class peers, {INSIGHT_MIN_PEERS}+ known peers and {INSIGHT_MIN_COVERAGE}%+ coverage. Check assignments before concluding.</p>:<p className="roster-note">Review flags off. Choose a class, then a relevant contribution (e.g. healing or revives for support assignments). Sorting by damage alone never flags players.</p>}
-    <p role="status">{filtered.length} matching battlefield entries{reviewActive&&` · ${filtered.filter(r=>flags.has(key(r))).length} flagged for ${exportMetricLabel(reviewMetric)}`}</p>
+    <p role="status">{filtered.length} matching battlefield entries{hiddenWhaleCount>0&&' · '+hiddenWhaleCount+' whale entries hidden'}{reviewActive&&` · ${filtered.filter(r=>flags.has(key(r))).length} flagged for ${exportMetricLabel(reviewMetric)}`}</p>
     <div className="league-merged-table league-player-table">
       <table><thead><tr><th>Player</th><th>Guild</th><th>Class</th><th>Field</th><th>{exportMetricLabel(metric)}</th><th>Review</th></tr></thead>
       <tbody>{filtered.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE).map(r=>{
@@ -101,7 +111,7 @@ export function LeaguePlayerReview({rows,field,opponent}:{rows:ExportRow[];field
         const id=detailPrefix+'-'+r.field+'-'+r.row;
         return <Fragment key={key(r)}>
           <tr className={expanded?'league-player-expanded':''}>
-            <td>{r.player}{flag&&<small className="league-review-flag">⚑ Flagged: {exportMetricLabel(flag.metric)}</small>}</td><td>{r.guild}</td><td>{r.job}</td><td>{r.field}</td><td>{fmt(r.metrics[metric])}</td>
+            <td><div className="league-player-name"><span>{r.player}</span><button type="button" className="league-whale-toggle" aria-pressed={whaleKeys.has(whaleKey(r))} aria-label={(whaleKeys.has(whaleKey(r))?'Unmark ':'Mark ')+r.player+' as whale ('+r.guild+')'} disabled={!whaleReady||whalePending} onClick={()=>{if(excludeWhales)setSelected('');onToggleWhale(r,!whaleKeys.has(whaleKey(r)));}}>{whaleKeys.has(whaleKey(r))?'🐋 Whale':'Mark whale'}</button></div>{flag&&<small className="league-review-flag">⚑ Flagged: {exportMetricLabel(flag.metric)}</small>}</td><td>{r.guild}</td><td>{r.job}</td><td>{r.field}</td><td>{fmt(r.metrics[metric])}</td>
             <td><button type="button" aria-label={(expanded?'Close review for ':'Review ')+r.player+' ('+r.field+')'} aria-expanded={expanded} aria-controls={expanded?id:undefined} onClick={()=>setSelected(old=>old===key(r)?'':key(r))}>
               {expanded?'Close ▴':'Review ▾'}
             </button></td>

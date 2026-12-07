@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 8 — manual whale listing exclusion
+
+D-V2-10: User requests per-player toggle and listing filter. Use manually marked exact guild/player identities shared across saved matches, not automatic gear/damage/spending inference. Exclude whales affects individual listing only; no change to performance baselines, flags or lineup. Labels are reversible and non-disciplinary; redesign deferred.
+
+
 ## December 8 — reviewed negative source values
 
 D-V2-09: User approves explicit plain-language anomaly review. Negative safe integers can be excluded (null) or, for damage/healing counters in signed int32 range, accepted as a possible unsigned interpretation (raw + 2^32). Game counter implementation and number of wraps unverified. Counts never recovered. No automatic correction; raw, suggestion and decision preserved in immutable source rows. No post-save editing in this increment.
