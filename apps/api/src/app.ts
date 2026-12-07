@@ -11,7 +11,12 @@ export function createApp(pool: pg.Pool, config: ApiConfig) {
   // Never use unconditional trust proxy on public interfaces.
   app.set('trust proxy', 'loopback');
   app.use(helmet());
-  app.use(express.json({ limit: '32kb' }));
+  const standardJson=express.json({limit:'32kb'});
+  app.use((req,res,next)=>{
+    // The authenticated Mirror batch route applies its own bounded parser.
+    if(req.method==='POST'&&/^\/api\/management\/mirror-world\/sessions\/[^/]+\/results\/batch\/?$/i.test(req.path)){next();return;}
+    standardJson(req,res,next);
+  });
 
   // Only known browser origin may mutate API state, including login/logout.
   // No CORS is enabled: the web UI communicates through same-origin /api proxy.
