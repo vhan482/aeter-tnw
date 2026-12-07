@@ -1,0 +1,26 @@
+import {performanceMetrics,type ExportMetric,type ExportRow,type ExportBattlefield,metricDisplay} from './league-export';
+export type PeerBucket={entries:number;known:number;total:string};
+export type Peers=Record<string,{own:PeerBucket;other:PeerBucket}>;
+export type PerformanceEntry={id:string;matchId:string;occurredAt:string;opponentGuild:string;result:string|null;player:ExportRow;marked:boolean;allPeers:Peers;nonWhalePeers:Peers};
+export type PerformanceHistory={name:string;truncated:boolean;matchCount:number;entries:PerformanceEntry[]};
+export const performanceGroups:{label:string;metrics:ExportMetric[]}[]=[
+ {label:'Combat & support',metrics:['Player Damage','Endure','Heal','Kill','Deaths','Assist','Revive']},
+ {label:'Objectives',metrics:['Building Damage','Boss Damage','Boss Kill','Flag Repair','Monster']}
+];
+export function summarizePerformance(entries:PerformanceEntry[],field:ExportBattlefield){
+ const rows=entries.filter(e=>e.player.field===field);
+ const metrics=Object.fromEntries(performanceMetrics.map(m=>{
+   const known=rows.filter(e=>e.player.metrics[m]!=null);
+   const bucket={entries:rows.length,known:known.length,total:known.reduce((s,e)=>s+BigInt(e.player.metrics[m]!),0n)};
+   return [m,{known:bucket.known,entries:bucket.entries,total:metricDisplay(bucket,false),average:metricDisplay(bucket,true),estimated:known.filter(e=>e.player.anomalies?.some(a=>a.metric===m&&a.action==='recover')).length}];
+ }));
+ return {rows,metrics};
+}
+export function peerBucket(entry:PerformanceEntry,metric:ExportMetric,exclude:boolean,cohort:'own'|'other'){
+ return (exclude?entry.nonWhalePeers:entry.allPeers)[metric][cohort];
+}
+export function peerText(bucket:PeerBucket){return metricDisplay({...bucket,total:BigInt(bucket.total)},true);}
+export function peerNumber(bucket:PeerBucket){return bucket.known?Number(BigInt(bucket.total))/bucket.known:null;}
+export function chronologicalEntries(rows:PerformanceEntry[]){
+ return [...rows].sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt)||a.id.localeCompare(b.id));
+}

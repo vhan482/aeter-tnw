@@ -6,13 +6,14 @@ import {basename} from 'node:path';
 import {statfs} from 'node:fs/promises';
 import multer from 'multer';
 import {rateLimit} from 'express-rate-limit';
-import {and,eq,desc,or,inArray} from 'drizzle-orm';
+import {and,eq,desc,or,inArray,sql} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import {z} from 'zod';
-import {leagueWorkbookImports as imports,leagueMatches,officerAccounts,leagueWhaleTags} from '../db/schema.js';
+import {leagueWorkbookImports as imports,leagueMatches,officerAccounts,leagueWhaleTags,members} from '../db/schema.js';
 import {actor,invalid,notFound,wrap,handleConstraint,type Guards} from '../ops/common.js';
 import {parseWorkbook,resolveAnomalies,MAX_ANOMALIES,MAX_WORKBOOK_BYTES} from './workbook.js';
 
+import {memberMatchEntries} from './member-performance.js';
 const base='/api/management/league';
 const uuid=z.string().uuid();
 const meta={notes:imports.notes,id:imports.id,matchId:imports.matchId,originalName:imports.originalName,sha256:imports.sha256,bytes:imports.bytes,rowCount:imports.rowCount,createdAt:imports.createdAt,uploadedBy:imports.uploadedBy};
@@ -35,6 +36,23 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
       .leftJoin(officerAccounts,eq(imports.uploadedBy,officerAccounts.id))
       .orderBy(desc(leagueMatches.occurredAt),desc(imports.id)).limit(51).offset(paging.data.offset);
     res.json({workbooks:records.slice(0,50),hasMore:records.length>50});
+  }));
+  // Read-only profile history. Match exact current canonical name and own guild only.
+  // Limit matching workbooks, not unrelated uploads; never transfer raw files.
+  app.get(base+'/member-performance/:memberId',wrap(async(req,res)=>{
+    const id=uuid.safeParse(req.params.memberId);if(!id.success){invalid(res);return;}
+    const [member]=await db.select({name:members.characterName}).from(members).where(eq(members.id,id.data)).limit(1);
+    if(!member){notFound(res);return;}
+    const name=member.name.trim().normalize('NFC');
+    const records=await db.select({id:imports.id,matchId:imports.matchId,rows:imports.rows,occurredAt:leagueMatches.occurredAt,opponentGuild:leagueMatches.opponentGuild,result:leagueMatches.result})
+      .from(imports).innerJoin(leagueMatches,eq(imports.matchId,leagueMatches.id))
+      .where(sql`${imports.rows} @> ${JSON.stringify([{guild:'Aeternum',player:name}])}::jsonb`)
+      .orderBy(desc(leagueMatches.occurredAt),desc(imports.id)).limit(201);
+    const selected=records.slice(0,200);
+    const guilds=[...new Set(selected.flatMap(r=>r.rows.map(p=>p.guild)))];
+    const tags=guilds.length?await db.select({guild:leagueWhaleTags.guild,player:leagueWhaleTags.player}).from(leagueWhaleTags).where(and(eq(leagueWhaleTags.marked,true),inArray(leagueWhaleTags.guild,guilds))):[];
+    const whales=new Set(tags.map(t=>JSON.stringify([t.guild,t.player])));
+    res.json({name,truncated:records.length>200,matchCount:selected.length,entries:selected.flatMap(({rows,...match})=>memberMatchEntries(rows,name,whales).map(entry=>({...match,...entry})))});
   }));
   app.get(base+'/workbooks/:id',wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
