@@ -104,3 +104,8 @@ export function comparePlayerMetric(a:ExportRow,b:ExportRow,metric:ExportMetric,
   if(x!=null&&y!=null&&x!==y)return ascending?x-y:y-x;
   return a.player.localeCompare(b.player)||a.guild.localeCompare(b.guild)||a.field.localeCompare(b.field);
 }
+
+/** User-confirmed display terminology; source keys and original XLSX remain unchanged. */
+export function exportMetricLabel(key:string):string{
+  return key==='Endure'?'Damage Taken':key;
+}

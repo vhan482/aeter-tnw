@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {exportHeaders,parseExportRows,lineup,classPerformance,metricDisplay,playerPeerMetrics,comparePlayerMetric} from '../../../src/lib/league-export.ts';
+import {exportHeaders,parseExportRows,lineup,classPerformance,metricDisplay,playerPeerMetrics,comparePlayerMetric,exportMetricLabel} from '../../../src/lib/league-export.ts';
 
 function row(guild:string,player:string,job:string,metrics:unknown[]=[]):unknown[]{
   return [guild,player,job,...Array.from({length:12},(_,i)=>metrics[i]??null)];
@@ -61,4 +61,12 @@ test('Player review compares only same-class same-field peers and excludes self'
   assert.equal(metricDisplay(peers.other,true),'8.00');
   assert.equal([...main].sort((a,b)=>comparePlayerMetric(a,b,'Kill')).at(-1)?.player,'Unknown');
   assert.equal([...main].sort((a,b)=>comparePlayerMetric(a,b,'Kill',true)).at(-1)?.player,'Unknown');
+});
+
+test('Endure displays as Damage Taken without changing source keys',()=>{
+  assert.equal(exportMetricLabel('Endure'),'Damage Taken');
+  assert.equal(exportMetricLabel('Monster'),'Monster');
+  assert.ok(exportHeaders.includes('Endure'));
+  const rows=parseExportRows('MAIN',[[...exportHeaders],row('Aeternum','Example','Creator',[0,0,0,0,0,123])]);
+  assert.equal(rows[0].metrics.Endure,123);
 });

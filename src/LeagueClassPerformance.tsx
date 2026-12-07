@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {classPerformance,metricDisplay,performanceMetrics,type ExportRow,type ExportBattlefield,type ExportMetric,type MetricBucket} from './lib/league-export';
+import {classPerformance,metricDisplay,performanceMetrics,exportMetricLabel,type ExportRow,type ExportBattlefield,type ExportMetric,type MetricBucket} from './lib/league-export';
 
 export function LeagueClassPerformance({rows,field,opponent,visible,order,reverse}:{
   rows:ExportRow[];field:ExportBattlefield|'ALL';opponent:string;visible:string[];order:string[];reverse:boolean;
@@ -33,7 +33,7 @@ export function LeagueClassPerformance({rows,field,opponent,visible,order,revers
     <h3>Class performance comparison</h3>
     <p className="roster-note">Uses the selected battlefield and visible classes above. Totals and averages include known values only; averages divide by entries with a known metric. Missing values are not zero. Combined averages are per battlefield entry, not unique player.</p>
     <div className="league-export-controls">
-      <label>Metric<select value={metric} onChange={e=>setMetric(e.target.value as ExportMetric)}>{performanceMetrics.map(m=><option key={m}>{m}</option>)}</select></label>
+      <label>Metric<select value={metric} onChange={e=>setMetric(e.target.value as ExportMetric)}>{performanceMetrics.map(m=><option key={m} value={m}>{exportMetricLabel(m)}</option>)}</select></label>
       <label>Aggregation<select value={average?'average':'total'} onChange={e=>setAverage(e.target.value==='average')}><option value="average">Average per known entry</option><option value="total">Total (known entries)</option></select></label>
       <label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option value="difference">Largest known difference</option><option value="own">Aeternum performance</option><option value="other">Opponent performance</option><option value="lineup">Match lineup order</option><option value="name">Alphabetical</option></select></label>
     </div>
@@ -44,6 +44,6 @@ export function LeagueClassPerformance({rows,field,opponent,visible,order,revers
       {bar(reverse?r.own:r.other,reverse,false)}
     </div>)}
     {!classes.length&&<p>No visible classes in this battlefield.</p>}
-    <p className="roster-note">Endure and Monster are original export labels; damage values are accumulated totals, not DPS. Differences do not establish causation or a universal class ranking.</p>
+    <p className="roster-note">Damage Taken is the original Endure column; Monster remains an original export label. Damage values are accumulated totals, not DPS. Differences do not establish causation or a universal class ranking.</p>
   </section>;
 }

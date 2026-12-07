@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 7 — confirmed Guild League metric terminology
+
+D-V2-07: User confirms Endure = Damage Taken. Use Damage Taken for display; retain Endure as the native header and stored metric key for provenance and compatibility. No schema migration or data conversion. Monster remains unverified.
+
+
 ## December 7 — native workbook storage approved
 
 D-V2-06: Store original XLSX (2 MiB maximum) as PostgreSQL BYTEA, with server-validated structured JSONB row snapshots, match linkage, uploader and SHA-256. One immutable workbook per match, unique source hash globally. Existing screenshot records are independent, not summed with exports. Shared authenticated access, no extra service, no automatic roster enrollment; correction/version workflow is follow-up.

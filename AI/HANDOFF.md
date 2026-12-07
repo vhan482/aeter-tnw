@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 7 — Damage Taken terminology
+
+User confirmed native Endure means Damage Taken. All workbook review/analytics labels use Damage Taken; parser, original workbook and persisted source key remain Endure. No additional database migration.
+
+
 ## December 7 — individual performance reviewer
 
 Persistent-import PR also adds player-level review of local or saved workbooks, guild/class/search filters, numeric metric sorting, and per-player all-metric review against same-class same-field own peers (excluding self) and opposing guild averages with coverage. Combined mode retains distinct battlefield entries. No saved officer notes, score, or cross-match trends yet.

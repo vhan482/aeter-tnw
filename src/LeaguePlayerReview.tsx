@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {performanceMetrics,playerPeerMetrics,comparePlayerMetric,metricDisplay,type ExportRow,type ExportMetric,type ExportBattlefield} from './lib/league-export';
+import {exportMetricLabel,performanceMetrics,playerPeerMetrics,comparePlayerMetric,metricDisplay,type ExportRow,type ExportMetric,type ExportBattlefield} from './lib/league-export';
 
 const fmt=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('en-US');
 const key=(row:ExportRow)=>row.field+':'+row.row;
@@ -26,12 +26,12 @@ export function LeaguePlayerReview({rows,field,opponent}:{rows:ExportRow[];field
       <label>Guild<select value={guild} onChange={e=>{setGuild(e.target.value);reset();}}><option value="Aeternum">Aeternum</option><option value={opponent}>{opponent}</option><option value="">Both guilds</option></select></label>
       <label>Class<select value={job} onChange={e=>{setJob(e.target.value);reset();}}><option value="">All classes</option>{(job&&!jobs.includes(job)?[job,...jobs]:jobs).map(j=><option key={j}>{j}</option>)}</select></label>
       <label>Player search<input type="search" maxLength={128} value={query} placeholder="Character name" onChange={e=>{setQuery(e.target.value);reset();}}/></label>
-      <label>Metric<select value={metric} onChange={e=>{setMetric(e.target.value as ExportMetric);setPage(0);}}>{performanceMetrics.map(m=><option key={m}>{m}</option>)}</select></label>
+      <label>Metric<select value={metric} onChange={e=>{setMetric(e.target.value as ExportMetric);setPage(0);}}>{performanceMetrics.map(m=><option key={m} value={m}>{exportMetricLabel(m)}</option>)}</select></label>
       <label>Sort<select value={ascending?'asc':'desc'} onChange={e=>{setAscending(e.target.value==='asc');setPage(0);}}><option value="desc">Highest first</option><option value="asc">Lowest first</option></select></label>
     </div>
     <p role="status">{filtered.length} matching battlefield entries</p>
     <div className="league-merged-table">
-      <table><thead><tr><th>Player</th><th>Guild</th><th>Class</th><th>Field</th><th>{metric}</th><th>Review</th></tr></thead>
+      <table><thead><tr><th>Player</th><th>Guild</th><th>Class</th><th>Field</th><th>{exportMetricLabel(metric)}</th><th>Review</th></tr></thead>
       <tbody>{filtered.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE).map(r=><tr key={key(r)}>
         <td>{r.player}</td><td>{r.guild}</td><td>{r.job}</td><td>{r.field}</td><td>{fmt(r.metrics[metric])}</td>
         <td><button type="button" aria-pressed={selected===key(r)} onClick={()=>setSelected(old=>old===key(r)?'':key(r))}>{selected===key(r)?'Close':'Review'}</button></td>
@@ -44,7 +44,7 @@ export function LeaguePlayerReview({rows,field,opponent}:{rows:ExportRow[];field
       <div className="league-merged-table"><table><thead><tr><th>Metric</th><th>Player</th><th>Own guild peer average</th><th>Other guild class average</th></tr></thead>
       <tbody>{performanceMetrics.map(m=>{
         const peers=playerPeerMetrics(rows,player,m);
-        return <tr key={m}><td>{m}</td><td>{fmt(player.metrics[m])}</td><td>{metricDisplay(peers.own,true)}<small className="league-export-coverage">{peers.own.known}/{peers.own.entries} known</small></td><td>{metricDisplay(peers.other,true)}<small className="league-export-coverage">{peers.other.known}/{peers.other.entries} known</small></td></tr>;
+        return <tr key={m}><td>{exportMetricLabel(m)}</td><td>{fmt(player.metrics[m])}</td><td>{metricDisplay(peers.own,true)}<small className="league-export-coverage">{peers.own.known}/{peers.own.entries} known</small></td><td>{metricDisplay(peers.other,true)}<small className="league-export-coverage">{peers.other.known}/{peers.other.entries} known</small></td></tr>;
       })}</tbody></table></div>
       <p className="roster-note">Damage is accumulated, not DPS. Death counts, support and objectives require role and match context; no automated disciplinary or individual score is produced.</p>
     </section>}

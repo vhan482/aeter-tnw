@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from 'react';
-import {readLeagueExport,lineup,exportHeaders,type ExportRow,type ExportBattlefield} from './lib/league-export';
+import {readLeagueExport,lineup,exportHeaders,exportMetricLabel,type ExportRow,type ExportBattlefield} from './lib/league-export';
 import './league-export-preview.css';
 import { LeagueClassPerformance } from './LeagueClassPerformance';
 import { LeaguePlayerReview } from './LeaguePlayerReview';
@@ -103,7 +103,8 @@ export function LeagueExportPreview({matches,onExpired}:{matches:Match[];onExpir
       <p role="status">{fileName} · {rows.length} validated battlefield entries · {saved?'Saved/shared':'Local preview'}</p>
       {saved&&<p className="roster-note">Match: {dateLabel(saved.occurredAt)} · {saved.stage||'Stage unknown'} · {saved.result||'Result unknown'} · Uploaded by {saved.uploader||'Unknown'} on {dateLabel(saved.createdAt)}. <a href={root+'/workbooks/'+saved.id+'/file'}>Download original XLSX</a></p>}
       <details><summary>Review extracted player rows ({rows.length})</summary>
-        <div className="league-merged-table"><table><thead><tr><th>Field</th>{exportHeaders.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+        <p className="roster-note">Damage Taken corresponds to the original Endure column. Source workbook is unchanged.</p>
+        <div className="league-merged-table"><table><thead><tr><th>Field</th>{exportHeaders.map(h=><th key={h}>{exportMetricLabel(h)}</th>)}</tr></thead><tbody>
         {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row}><td>{r.field}</td><td>{r.guild}</td><td>{r.player}</td><td>{r.job}</td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}</td>)}</tr>)}
         </tbody></table></div>
         <div className="league-export-controls"><button type="button" disabled={rowPage===0} onClick={()=>setRowPage(v=>v-1)}>Previous rows</button><span>{rowPage*50+1}–{Math.min(rows.length,(rowPage+1)*50)} of {rows.length}</span><button type="button" disabled={(rowPage+1)*50>=rows.length} onClick={()=>setRowPage(v=>v+1)}>Next rows</button></div>
