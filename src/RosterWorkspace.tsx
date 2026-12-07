@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import './roster-workspace.css';
-import { AttendanceView, ActionCenterView } from './Phase3Workspace';
 import { MirrorWorldView } from './MirrorWorldWorkspace';
 import {RegistrySnapshotSync,type RegistrySyncPlan} from './RegistrySnapshotSync';
 import {knownGearScore} from './lib/member-export';
@@ -75,7 +74,7 @@ function Field({title,value,onChange}:{title:string;value:string|null;onChange:(
 export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onExpired}:{
   officer:Officer;onSignOut:()=>void;onManageOfficers:()=>void;onExpired:()=>void
 }){
-  const [section,setSection]=useState<'members'|'growth'|'attendance'|'actions'|'mirror'|'league'>('members');
+  const [section,setSection]=useState<'members'|'growth'|'mirror'|'league'>('members');
   const [members,setMembers]=useState<Member[]>([]);
   const [total,setTotal]=useState(0);
   const [selectedId,setSelectedId]=useState<string|null>(null);
@@ -215,12 +214,6 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
       <div className="roster-brand"><span className="roster-mark">⚔</span><div><strong>AETERNUM</strong><small>Guild Operations</small></div></div>
       <span className="roster-section-label">MANAGEMENT</span>
       <button type="button" className={section==='members'||section==='growth'?'roster-nav-active':'roster-nav-muted'} onClick={()=>{if(section!=='members'&&section!=='growth')setSection('members');}}>▦ <span>Members</span></button>
-      <button type="button" className={section==='attendance'?'roster-nav-active':'roster-nav-muted'} onClick={()=>setSection('attendance')}>
-        ◷ <span>Attendance</span>
-      </button>
-      {officer.role!=='CLERK'&&<button type="button" className={section==='actions'?'roster-nav-active':'roster-nav-muted'} onClick={()=>setSection('actions')}>
-        ◈ <span>Member Action Center</span>
-      </button>}
       <button type="button" className={section==='mirror'?'roster-nav-active':'roster-nav-muted'}
         onClick={()=>setSection('mirror')}>⚒ <span>Mirror World</span></button>
       <button type="button" className={section==='league'?'roster-nav-active':'roster-nav-muted'}
@@ -335,8 +328,6 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
         </div>
       </div>}
       </>:section==='growth'?<MemberGrowthView onExpired={onExpired}/>:
-      section==='attendance'?<AttendanceView officer={officer} onExpired={onExpired}/>:
-      section==='actions'?<ActionCenterView officer={officer} onExpired={onExpired}/>:
       section==='mirror'?<MirrorWorldView officer={officer} onExpired={onExpired}/>:
  <GuildLeagueView onExpired={onExpired}/>}
     </main>

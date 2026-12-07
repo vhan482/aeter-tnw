@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — defer Attendance and Member Action Center
+
+PR27 merged at ab2bdb4; production deployment not yet verified. User requests temporarily hiding Attendance and Member Action Center until plans are defined. Remove their active navigation entries and render branches only; retain Phase3Workspace, API endpoints, permissions, database tables and stored data. Member Registry remains first/default, Guild Dossier second; Mirror World and Guild League unchanged. Frontend-only; CI and browser acceptance pending.
+
+
 ## December 8 — registry-first navigation
 
 PR26 deployed: build, API health/readiness, matching frontend checksums and post-merge CI verified. User requests switching the Members tabs to avoid guild leader confusion. Member Registry is first and default on initial load and when entering Members from another module; Guild Dossier remains second. No backend, schema, synchronization or historical data changes. Browser acceptance pending.
