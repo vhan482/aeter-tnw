@@ -2,6 +2,7 @@ import {useEffect,useMemo,useState} from 'react';
 import {readLeagueExport,lineup,exportHeaders,type ExportRow,type ExportBattlefield} from './lib/league-export';
 import './league-export-preview.css';
 import { LeagueClassPerformance } from './LeagueClassPerformance';
+import { LeaguePlayerReview } from './LeaguePlayerReview';
 type Match={id:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null};
 type Saved={id:string;matchId:string;originalName:string;rowCount:number;createdAt:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null;uploader:string|null;sha256:string;bytes:number};
 const root='/api/management/league';
@@ -139,6 +140,7 @@ export function LeagueExportPreview({matches,onExpired}:{matches:Match[];onExpir
       })}
       {!classes.length&&<p>No visible classes in this battlefield.</p>}
       <LeagueClassPerformance rows={rows} field={field} opponent={opponent} visible={allClasses.filter(job=>!hidden.includes(job))} order={classes.map(r=>r.job)} reverse={reverse}/>
+      <LeaguePlayerReview key={(saved?.id??fileName)+':'+field} rows={rows} field={field} opponent={opponent}/>
     </>}
   </section>;
 }

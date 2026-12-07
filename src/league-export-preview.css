@@ -16,3 +16,8 @@
 
 .league-class-performance{border-top:1px solid rgba(127,127,127,.35);margin-top:1.5rem;padding-top:1rem}
 .league-export-coverage{display:block;font-size:.72rem;opacity:.8}
+
+.league-player-detail{border:1px solid #425268;border-radius:8px;padding:14px;margin-top:12px;min-width:0}
+.league-export-controls select,.league-export-controls input:not([type=checkbox]){min-width:0;max-width:100%;color:#f3f6fb;background:#121d2b;border:1px solid #425268;border-radius:7px;padding:8px;font:inherit}
+.league-export-controls button,.league-player-detail button,.league-merged-table button{color:inherit;background:#1c2c3d;border:1px solid #425268;border-radius:6px;padding:6px 10px;cursor:pointer}
+.league-export-controls button:disabled{opacity:.5;cursor:default}

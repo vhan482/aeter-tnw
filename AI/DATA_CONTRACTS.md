@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Native individual review
+
+Individual review is read-only and scoped to a workbook. Cohorts match exact recorded job and battlefield; own-guild peer average excludes the selected identity in that field, other guild average includes only known values. Filters never change benchmark populations. Unknown values sort last. Combined shows distinct battlefield entries rather than unverified unique identities. No universal score, auto discipline, or historical identity inference.
+
+
 ## Native workbook persistence increment
 
 `league_workbook_imports` owns an immutable source snapshot per existing match: original bytes, SHA-256, size, filename, uploader/time, and validated JSONB row array (field, guild, player, job, original row index, twelve safe integer/null metrics). PostgreSQL JSONB preserves exact individual safe integers; aggregate in BigInt. Source file survives screenshot cleanup. No identity inference or cross-source summation. File and rows saved in one INSERT; unique match and source hash reject concurrent duplicate imports. Metadata date/result comes from officer-created match, not the file. No replacement/deletion in this increment.

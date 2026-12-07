@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 7 — individual performance reviewer
+
+Persistent-import PR also adds player-level review of local or saved workbooks, guild/class/search filters, numeric metric sorting, and per-player all-metric review against same-class same-field own peers (excluding self) and opposing guild averages with coverage. Combined mode retains distinct battlefield entries. No saved officer notes, score, or cross-match trends yet.
+
+
 ## December 7 — persistent workbook increment
 
 Production origin previously verified at d402f54, migrations 7, API ready and officer login confirmed; browser screenshot still displayed old navigation, external asset cache/root issue unverified. This branch adds migration 0007, original workbook bytes and immutable validated row snapshots, shared paginated history, download and existing comparison views. Officer must create/select the correct existing match and explicitly review before save. No corrections, identity linking or cross-match trends yet. CI and production deployment pending; use existing VPS build/migrate/restart/publish, then verify public browser assets. Never alter unrelated vhosts/firewall.

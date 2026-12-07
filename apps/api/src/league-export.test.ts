@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {exportHeaders,parseExportRows,lineup,classPerformance,metricDisplay} from '../../../src/lib/league-export.ts';
+import {exportHeaders,parseExportRows,lineup,classPerformance,metricDisplay,playerPeerMetrics,comparePlayerMetric} from '../../../src/lib/league-export.ts';
 
 function row(guild:string,player:string,job:string,metrics:unknown[]=[]):unknown[]{
   return [guild,player,job,...Array.from({length:12},(_,i)=>metrics[i]??null)];
@@ -47,4 +47,18 @@ test('Class comparison sums exactly above safe integer and distinguishes unknown
   assert.equal(metricDisplay(creator.other,true),'0.00');
   assert.equal(metricDisplay(scholar.own,false),'—');
   assert.equal(metricDisplay(scholar.other,false),'—');
+});
+
+test('Player review compares only same-class same-field peers and excludes self',()=>{
+  const main=parseExportRows('MAIN',[[...exportHeaders],
+    row('Aeternum','Alpha','Scholar',[3]),row('Aeternum','Beta','Scholar',[0]),
+    row('Aeternum','Unknown','Scholar',[]),row('Aeternum','Other class','Creator',[99]),
+    row('Opponent','Alpha','Scholar',[7]),row('Opponent','Beta','Scholar',[9])]);
+  const sub=parseExportRows('SUB',[[...exportHeaders],row('Aeternum','Alpha','Scholar',[999]),row('Opponent','Alpha','Scholar',[999])]);
+  const peers=playerPeerMetrics([...main,...sub],main[0],'Kill');
+  assert.deepEqual(peers.own,{entries:2,known:1,total:0n});
+  assert.deepEqual(peers.other,{entries:2,known:2,total:16n});
+  assert.equal(metricDisplay(peers.other,true),'8.00');
+  assert.equal([...main].sort((a,b)=>comparePlayerMetric(a,b,'Kill')).at(-1)?.player,'Unknown');
+  assert.equal([...main].sort((a,b)=>comparePlayerMetric(a,b,'Kill',true)).at(-1)?.player,'Unknown');
 });
