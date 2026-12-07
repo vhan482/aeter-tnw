@@ -1,0 +1,61 @@
+// Native scoreboard preview only. Never saves records or resolves identities.
+export const exportHeaders=['Guild','Player','Job','Kill','Assist','Player Damage','Building Damage','Heal','Endure','Deaths','Revive','Monster','Flag Repair','Boss Kill','Boss Damage'] as const;
+export type ExportMetric=typeof exportHeaders[number] extends infer T ? Exclude<T,'Guild'|'Player'|'Job'> : never;
+export type ExportBattlefield='MAIN'|'SUB';
+export type ExportRow={field:ExportBattlefield;guild:string;player:string;job:string;row:number;metrics:Record<string,number|null>};
+const MAX_BYTES=2*1024*1024;
+const MAX_ROWS=1000;
+function textCell(value:unknown,label:string):string{
+  if(typeof value!=='string'||!value.trim()||value.length>128)throw new Error(label+': expected a nonempty text value');
+  return value.trim().normalize('NFC');
+}
+function metricCell(value:unknown,label:string):number|null{
+  if(value===null||value===undefined||value==='')return null;
+  if(typeof value==='string'&&/^\d+$/.test(value))value=Number(value);
+  if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0)throw new Error(label+': expected a nonnegative safe integer or blank');
+  return value;
+}
+export function parseExportRows(field:ExportBattlefield,rows:unknown[][]):ExportRow[]{
+  if(rows.length>MAX_ROWS+1)throw new Error(field+': too many rows');
+  const header=rows[0]??[];
+  if(header.length!==exportHeaders.length||exportHeaders.some((h,i)=>header[i]!==h))
+    throw new Error(field+': expected exact 15-column Guild League header');
+  const result:ExportRow[]=[];const seen=new Set<string>();
+  for(let i=1;i<rows.length;i++){
+    const cells=rows[i];if(cells.every(v=>v===null||v===undefined||v===''))continue;
+    const label=field+' row '+(i+1);
+    if(cells.length>15)throw new Error(label+': unexpected extra columns');
+    const guild=textCell(cells[0],label+' Guild'),player=textCell(cells[1],label+' Player'),job=textCell(cells[2],label+' Job');
+    const key=JSON.stringify([guild,player]);if(seen.has(key))throw new Error(label+': duplicate guild/player');seen.add(key);
+    const metrics:Record<string,number|null>={};
+    for(let j=3;j<15;j++)metrics[exportHeaders[j]]=metricCell(cells[j],label+' '+exportHeaders[j]);
+    result.push({field,guild,player,job,row:i+1,metrics});
+  }
+  if(!result.length)throw new Error(field+': no player rows');
+  return result;
+}
+export async function readLeagueExport(file:File):Promise<ExportRow[]>{
+  if(!/\.xlsx$/i.test(file.name)||file.size===0||file.size>MAX_BYTES)throw new Error('Select a nonempty XLSX file up to 2 MB');
+  const {default:ExcelJS}=await import('exceljs');
+  const wb=new ExcelJS.Workbook();
+  await wb.xlsx.load((await file.arrayBuffer()) as unknown as Parameters<typeof wb.xlsx.load>[0]);
+  const result:ExportRow[]=[];
+  for(const [name,field] of [['Main','MAIN'],['Sub','SUB']] as const){
+    const sheet=wb.getWorksheet(name);
+    if(!sheet||sheet.rowCount>MAX_ROWS+1||sheet.columnCount>15)throw new Error(name+': missing worksheet or unsupported dimensions');
+    const rows:unknown[][]=[];
+    for(let i=1;i<=sheet.rowCount;i++)rows.push(Array.from({length:15},(_,j)=>sheet.getRow(i).getCell(j+1).value));
+    result.push(...parseExportRows(field,rows));
+  }
+  const guilds=new Set(result.map(r=>r.guild));
+  if(guilds.size!==2||!guilds.has('Aeternum'))throw new Error('Expected Aeternum and exactly one opponent guild');
+  for(const field of ['MAIN','SUB'] as const)if(new Set(result.filter(r=>r.field===field).map(r=>r.guild)).size!==2)throw new Error(field+': both guilds must be present');
+  return result;
+}
+export function lineup(rows:ExportRow[],field:ExportBattlefield|'ALL',opponent:string){
+  const scope=rows.filter(r=>(field==='ALL'||r.field===field)&&(r.guild==='Aeternum'||r.guild===opponent));
+  const totals=[scope.filter(r=>r.guild==='Aeternum').length,scope.filter(r=>r.guild===opponent).length];
+  const groups=new Map<string,[number,number]>();
+  for(const r of scope){const pair=groups.get(r.job)??[0,0];pair[r.guild==='Aeternum'?0:1]++;groups.set(r.job,pair);}
+  return {totals,classes:[...groups].map(([job,[own,other]])=>({job,own,other}))};
+}

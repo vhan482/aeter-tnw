@@ -1,5 +1,10 @@
 # Screenshot Extraction Playbook
 
+## December 2026 update
+
+Guild League native Main/Sub spreadsheet export is now the primary planned ingestion source. This screenshot playbook remains applicable to historical/manual fallback and other events. Never merge or sum screenshot and export records for the same participant/battlefield without reviewed reconciliation. Browser-only preview does not write records or establish participation.
+
+
 ## Processing model
 
 OCR is **candidate data**, not truth. Prefer zero-cost local computer-vision processing for known fixed UI. Use OpenCV for row detection/regions; Tesseract for text; trial PaddleOCR for difficult/Unicode names. Don't pay for a vision API until a real benchmark demonstrates need.

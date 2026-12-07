@@ -1,5 +1,13 @@
 # Decision Register
 
+## December 7, 2026 — approved product direction
+
+- D-V2-01: Native Guild League exports primary; screenshots fallback; preserve historical records.
+- D-V2-02: Side-by-side own/opponent lineup and class performance comparison, configurable class display/order and officer dashboard preferences.
+- D-V2-03: Team Planner promoted to P0; manual assignment first, configurable capacities, no assumed game rules.
+- D-V2-04: Incremental delivery on existing stack, starting with browser-local preview; no new paid services or production changes from feature PRs. Member portal is proposed next, not a relaxation of current officer-only security.
+
+
 Each decision has status **Agreed / Proposed / Unverified / Deferred**. Add a date and why it changed. **Agreed future** means direction accepted, but not scheduled for MVP.
 
 | ID | Status | Decision | Rationale / caveat |

@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## December 2026 — Guild League native export (supersedes screenshot-only constraints)
+
+Observed sample workbook has Main and Sub tabs with exact columns: Guild, Player, Job, Kill, Assist, Player Damage, Building Damage, Heal, Endure, Deaths, Revive, Monster, Flag Repair, Boss Kill, Boss Damage. Main may contain boss metrics; Sub building damage can be explicit zero. Do not apply old Sub-only strategy restriction to structured rows. Preserve original labels Endure and Monster until semantics confirmed. All quantities are cumulative, not rates. Sample contains Unicode names, punctuation and damage greater than 32-bit integer. Accept only nonnegative exact integer metrics or blank/null, reject formula/error cells and unsafe numeric values. Use BIGINT/NUMERIC and decimal-string API representation for exact totals, with known-value coverage for averages. Snapshot raw guild/player/job, battlefield, sheet/row, batch/source hash, reviewer, event date, stage/result (not inferred), optional reviewed internal member mapping; external opponents have no member ID requirement. Reject duplicate keys (match, battlefield, guild, player identity) and repeat imports; preserve prior records and auditable corrections. Combined composition is battlefield-entry count, not distinct-player count; class share uses full selected-scope guild denominator.
+
+
 This document describes domain rules; member/GR contracts are implemented, while Phase 3 checkpoint/case contracts are in a feature PR until merged.
 
 ## Cross-cutting conventions

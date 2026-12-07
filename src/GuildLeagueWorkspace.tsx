@@ -3,6 +3,7 @@ import { uploadMirrorEvidence } from './lib/mirror-evidence';
 import { leagueFieldSets } from './lib/league-ocr';
 import { LeagueOcrReview } from './LeagueOcrReview';
 import './guild-league.css';
+import { LeagueExportPreview } from './LeagueExportPreview';
 
 type Battlefield='MAIN'|'SUB';
 type Tab='DPS'|'SUPPORT'|'STRATEGY';
@@ -161,6 +162,7 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
       <h1>Guild League</h1>
       <p>Record Main and Sub battlefield screenshots. DPS, Support and Strategy tabs combine by guild member identity—not row order.</p>
     </header>
+    <LeagueExportPreview/>
     {error&&<p className="phase-error" role="alert">{error}</p>}
     {notice&&<p className="phase-success" role="status">{notice}</p>}
     <div className="league-layout">

@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## 2026-12-07 — Aeternum 2.0 reactivation
+
+Baseline main f9a77712. Approved native export-first League, customizable lineup comparison and P0 Team Planner. First feature increment adds local XLSX preview and comparison in the existing authenticated League workspace, without sending workbook data to server. No real match/player fixture in public Git. Persistent importer, reviewed identity mapping, historical metrics, dashboard preference storage and planning remain outstanding. CI/browser acceptance not yet verified at authoring. No production changes. Do not deploy this preview as a complete v2 release.
+
+
 **Last updated:** 2026-11-10 (Asia/Manila); officer-only auth development branch.
 
 ## Verified / discussed

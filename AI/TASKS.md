@@ -1,5 +1,19 @@
 # Implementation Backlog
 
+## Aeternum 2.0 — active priorities (2026-12-07)
+
+- [ ] V2-00: reconcile running deployment, verify backups/restore and host resources; retain deployment approval gate.
+- [ ] GL-01a: browser-only XLSX preview, strict headers and rows, local analysis; verify CI and real sample browser acceptance.
+- [ ] GL-01b/02: reviewed persistent importer, additive match/guild/participant/source schema, API validation, exact totals, duplicate detection, transactional audit, legacy reconciliation.
+- [ ] GL-03: lineup comparison with battlefield selector, counts/share, guild sides, class filter/order; verify real export.
+- [ ] GL-04: class metric comparisons, total/average, coverage and zero/missing distinctions.
+- [ ] GL-05: persistent per-officer layout, metric choices and ordering.
+- [ ] UX-01: responsive command center, simple officer workflows, searchable rosters and class label/icon registry (license gate).
+- [ ] PLAN-01: manual team planner, configurable capacities, conflict checks, reserves, draft/final and sanitized sharing.
+- [ ] P1: member access design, event calendar/LOA, Discord and historical opponent intelligence.
+- [ ] Release: green CI, browser acceptance with private sample, verified backup/restore, additive migration rehearsal, host preflight and user-approved deploy/rollback.
+
+
 Use this as a working checklist; update checkboxes only after tests/verification. All work is **not started** unless explicitly checked.
 
 ## Verified existing baseline (not the target backend)
