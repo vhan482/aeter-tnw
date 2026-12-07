@@ -51,3 +51,33 @@
 .league-review-flag-detail>strong{color:#f1cd8c}
 .league-workbook-context{border:1px solid #425268;border-radius:8px;padding:14px;margin:12px 0}
 .league-workbook-context h3{margin:0 0 8px}
+
+.league-upload-panel{display:grid;gap:14px;padding:18px;border:1px solid #425268;border-radius:12px;background:#121d2b}
+.league-upload-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.league-upload-head h2{margin:5px 0 0}
+.league-upload-head p{margin:6px 0 0}
+.league-upload-format{font-size:.76rem;color:#c6b089;border:1px solid #76654b;padding:6px 9px;border-radius:6px}
+.league-intake-steps{display:flex;flex-wrap:wrap;gap:12px;padding:10px 0;border-bottom:1px solid #35465b}
+.league-intake-steps span{display:flex;align-items:center;gap:7px;font-size:.84rem;color:#a3b4c6}
+.league-intake-steps b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#27384b;color:#dce7f5}
+.league-intake-steps [data-current=true]{color:#e7c991;font-weight:600}
+.league-intake-steps [data-current=true] b{background:#c5a875;color:#14202b}
+.league-upload-file{display:grid;gap:8px;border:1px dashed #637991;border-radius:8px;padding:16px;background:#182638}
+.league-upload-file input{max-width:100%;font:inherit}
+.league-upload-file p{margin:0}
+.league-intake-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.league-intake-grid label{display:grid;align-content:start;gap:6px;font-size:.85rem;min-width:0}
+.league-intake-grid input,.league-intake-grid select,.league-intake-grid textarea{font:inherit;box-sizing:border-box;width:100%;min-width:0;padding:10px;color:#f3f6fb;background:#182638;border:1px solid #425268;border-radius:7px}
+.league-intake-grid textarea{resize:vertical}
+.league-intake-notes{grid-column:1/-1}
+.league-intake-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.league-intake-summary>div{display:grid;gap:4px;padding:12px;border:1px solid #35465b;border-radius:7px}
+.league-intake-summary small{color:#a3b4c6}
+.league-intake-summary strong{font-size:1.3rem}
+.league-intake-footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;border-top:1px solid #35465b;padding-top:14px}
+.league-intake-confirm{display:flex;align-items:center;gap:7px;font-size:.85rem}
+.league-workbook-history{margin:18px 0;padding:14px;border:1px solid #35465b;border-radius:8px}
+.league-workbook-history h3{margin-top:0}
+.league-saved-notes{padding:12px;border:1px solid #425268;border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.league-saved-notes p{margin:6px 0 0}
+@media(max-width:650px){.league-upload-panel{padding:12px}.league-intake-grid{grid-template-columns:1fr}.league-intake-footer .roster-primary{width:100%}}

@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — single-panel workbook intake
+
+User requests compact first-row upload instead of jumping between forms. Top upload panel includes local XLSX validation, detected opponent, explicit Manila date/time (or existing match), optional stage/result and 2000-character shared notes, row review and one save. POST /workbooks atomically creates match + workbook or attaches to existing match. Old endpoint remains compatible. Migration 0008 adds nullable notes; existing records unchanged. This branch includes PR 17 as its parent, so deploy both together after CI and migration. No screenshot OCR restored. CI and live acceptance pending.
+
+
 ## December 8 — retire Guild League manual entry UI and scope review flags
 
 User approved native XLSX-only League workspace; removed screenshot/manual creation, OCR, correction and results forms from the UI, not the historical records or API. No legacy roster/detail fetches. PR #16 merged at e847f29 and user screenshot confirms previous legacy fallback rendered live. Review flags now off by default and require explicit class and separate contribution metric; display sorting never enables review, changing class resets review, no inferred roles. Positive highlights and all recorded metrics remain. No backend/schema changes; CI and browser acceptance pending.
