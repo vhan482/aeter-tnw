@@ -1,4 +1,4 @@
-import { boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { customType, boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 // Incremental guild operations schema. Never replace or reinitialize deployed roster tables.
@@ -320,3 +320,21 @@ export const leaguePlayerTabHistory=pgTable('league_player_tab_history',{
   changedBy:uuid('changed_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
   changedAt:timestamp('changed_at',{withTimezone:true}).notNull().defaultNow()
 },table=>[index('league_tabs_history_result_idx').on(table.tabResultId)]);
+
+/** Immutable reviewed native export snapshot. Separate from screenshot-tab results. */
+const workbookBytes=customType<{data:Buffer;driverData:Buffer}>({dataType:()=> 'bytea'});
+export const leagueWorkbookImports=pgTable('league_workbook_imports',{
+  id:uuid('id').primaryKey().defaultRandom(),
+  matchId:uuid('match_id').notNull().references(()=>leagueMatches.id,{onDelete:'restrict'}),
+  originalName:varchar('original_name',{length:160}).notNull(),
+  sha256:varchar('sha256',{length:64}).notNull(),
+  bytes:integer('bytes').notNull(),
+  workbook:workbookBytes('workbook').notNull(),
+  rows:jsonb('rows').$type<{field:'MAIN'|'SUB';guild:string;player:string;job:string;row:number;metrics:Record<string,number|null>}[]>().notNull(),
+  rowCount:integer('row_count').notNull(),
+  uploadedBy:uuid('uploaded_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
+  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
+},table=>[
+  uniqueIndex('league_workbook_match_uidx').on(table.matchId),
+  uniqueIndex('league_workbook_sha_uidx').on(table.sha256)
+]);

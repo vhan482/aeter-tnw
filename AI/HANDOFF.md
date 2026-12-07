@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 7 — persistent workbook increment
+
+Production origin previously verified at d402f54, migrations 7, API ready and officer login confirmed; browser screenshot still displayed old navigation, external asset cache/root issue unverified. This branch adds migration 0007, original workbook bytes and immutable validated row snapshots, shared paginated history, download and existing comparison views. Officer must create/select the correct existing match and explicitly review before save. No corrections, identity linking or cross-match trends yet. CI and production deployment pending; use existing VPS build/migrate/restart/publish, then verify public browser assets. Never alter unrelated vhosts/firewall.
+
+
 ## 2026-12-07 — first incremental release and class performance branch
 
 PR #12 merged at 8abc9ba0 after green CI run 47841531647. Eligible for officer live review after build and existing deployment prerequisites; not confirmed deployed. Next branch adds all 12 export metric comparisons by class, exact BigInt sums, known-entry average and coverage, shared battlefield/class filters. No server writes, no migration, no real guild fixture. Basic CI/build and user live feedback are now approved release workflow; do not wait for full v2. Persistent import and dashboard settings remain pending.

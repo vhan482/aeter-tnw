@@ -18,6 +18,7 @@ __metadata:
     dotenv: "npm:^16.6.1"
     drizzle-kit: "npm:^0.31.4"
     drizzle-orm: "npm:^0.44.7"
+    exceljs: "npm:^4.4.0"
     express: "npm:^4.21.2"
     express-rate-limit: "npm:^7.5.0"
     file-type: "npm:22.3.0"

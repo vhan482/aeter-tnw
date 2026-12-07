@@ -1,8 +1,57 @@
-import {useMemo,useState} from 'react';
-import {readLeagueExport,lineup,type ExportRow,type ExportBattlefield} from './lib/league-export';
+import {useEffect,useMemo,useState} from 'react';
+import {readLeagueExport,lineup,exportHeaders,type ExportRow,type ExportBattlefield} from './lib/league-export';
 import './league-export-preview.css';
 import { LeagueClassPerformance } from './LeagueClassPerformance';
-export function LeagueExportPreview(){
+type Match={id:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null};
+type Saved={id:string;matchId:string;originalName:string;rowCount:number;createdAt:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null;uploader:string|null;sha256:string;bytes:number};
+const root='/api/management/league';
+const dateLabel=(value:string)=>new Date(value).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'});
+export function LeagueExportPreview({matches,onExpired}:{matches:Match[];onExpired:()=>void}){
+  const [source,setSource]=useState<File|null>(null);
+  const [saved,setSaved]=useState<Saved|null>(null);
+  const [history,setHistory]=useState<Saved[]>([]);
+  const [offset,setOffset]=useState(0);
+  const [more,setMore]=useState(false);
+  const [historyError,setHistoryError]=useState('');
+  const [matchId,setMatchId]=useState('');
+  const [reviewed,setReviewed]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const [rowPage,setRowPage]=useState(0);
+  const [historyVersion,setHistoryVersion]=useState(0);
+  async function request<T>(path:string,init:RequestInit={}):Promise<T>{
+    const response=await fetch(root+path,{credentials:'same-origin',cache:'no-store',...init});
+    if(response.status===401)onExpired();
+    if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.error||'Request failed ('+response.status+')');}
+    return response.json() as Promise<T>;
+  }
+  useEffect(()=>{
+    let cancelled=false;setHistoryError('');
+    void fetch(root+'/workbooks?offset='+offset,{credentials:'same-origin',cache:'no-store'}).then(async response=>{
+      if(response.status===401)onExpired();
+      if(!response.ok)throw new Error('Unable to load saved workbook history');
+      const data=await response.json() as {workbooks:Saved[];hasMore:boolean};
+      if(!cancelled){setHistory(data.workbooks);setMore(data.hasMore);}
+    }).catch(e=>{if(!cancelled)setHistoryError(e instanceof Error?e.message:'History unavailable');});
+    return ()=>{cancelled=true;};
+  },[offset,historyVersion,onExpired]);
+  async function openSaved(id:string){
+    setBusy(true);setError('');setRows([]);setSource(null);setSaved(null);setFileName('');setReviewed(false);setRowPage(0);
+    try{
+      const {workbook}=await request<{workbook:Saved&{rows:ExportRow[]}}>('/workbooks/'+id);
+      const {rows:data,...record}=workbook;
+      setRows(data);setSaved(record);setFileName(record.originalName);setHidden([]);setCustom([...new Set(data.map(r=>r.job))].sort());
+    }catch(e){setError(e instanceof Error?e.message:'Unable to open workbook');}finally{setBusy(false);}
+  }
+  async function save(){
+    if(!source||!matchId||!reviewed||saving||busy)return;
+    setSaving(true);setError('');
+    try{
+      const form=new FormData();form.append('workbook',source);form.append('reviewed','true');
+      const {workbook}=await request<{workbook:Saved}>('/matches/'+matchId+'/workbook',{method:'POST',body:form});
+      setHistoryVersion(v=>v+1);setOffset(0);await openSaved(workbook.id);
+    }catch(e){setError(e instanceof Error?e.message:'Unable to save workbook');}finally{setSaving(false);}
+  }
+
   const [rows,setRows]=useState<ExportRow[]>([]);
   const [fileName,setFileName]=useState('');
   const [error,setError]=useState('');
@@ -28,8 +77,8 @@ export function LeagueExportPreview(){
   });
   const max=Math.max(1,...classes.flatMap(r=>[val(r.own,0),val(r.other,1)]));
   async function load(file:File){
-    setBusy(true);setError('');setRows([]);setFileName('');
-    try{const data=await readLeagueExport(file);setRows(data);setFileName(file.name);setHidden([]);setCustom([...new Set(data.map(r=>r.job))].sort());}
+    setBusy(true);setError('');setRows([]);setFileName('');setSource(null);setSaved(null);setReviewed(false);setMatchId('');setRowPage(0);
+    try{const data=await readLeagueExport(file);setRows(data);setSource(file);setFileName(file.name);setHidden([]);setCustom([...new Set(data.map(r=>r.job))].sort());}
     catch(e){setError(e instanceof Error?e.message:'Unable to read workbook');}
     finally{setBusy(false);}
   }
@@ -37,19 +86,39 @@ export function LeagueExportPreview(){
     setSort('custom');setCustom(old=>{const a=[...old],i=a.indexOf(job),j=i+step;if(i>=0&&j>=0&&j<a.length)[a[i],a[j]]=[a[j],a[i]];return a;});
   }
   return <section className="roster-card league-export-preview">
-    <h2>Lineup comparison · export preview</h2>
-    <p className="roster-note">Load the native Guild League workbook with Main and Sub worksheets. Preview only: the file stays in this browser; no match or player data is saved.</p>
-    <label>Guild League XLSX <input type="file" accept=".xlsx" disabled={busy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void load(file);}}/></label>
+    <h2>Guild League · shared workbook analysis</h2>
+    <p className="roster-note">Upload a native Main/Sub XLSX to preview locally, then attach it to a recorded match after review. Saved workbooks and results are shared with authorized officers. Screenshot records remain separate and are never added to export totals.</p>
+    <h3>Saved match workbooks</h3>
+    {historyError&&<p className="phase-error" role="alert">{historyError}</p>}
+    {!history.length&&!historyError&&<p className="roster-note">No saved workbooks on this page.</p>}
+    <div className="league-matches">{history.map(item=><button key={item.id} type="button" disabled={busy||saving} onClick={()=>void openSaved(item.id)} className={saved?.id===item.id?'league-selected':''}>
+      <strong>vs {item.opponentGuild}</strong><small>{dateLabel(item.occurredAt)} · {item.rowCount} entries · {item.result||'Result unknown'} · {item.uploader||'Unknown uploader'}</small>
+    </button>)}</div>
+    <div className="league-export-controls"><button type="button" disabled={offset===0||busy||saving} onClick={()=>setOffset(v=>Math.max(0,v-50))}>Previous</button><button type="button" disabled={!more||busy||saving} onClick={()=>setOffset(v=>v+50)}>Next</button><button type="button" disabled={busy||saving} onClick={()=>setHistoryVersion(v=>v+1)}>Refresh saved matches</button></div>
+    <label>Guild League XLSX <input type="file" accept=".xlsx" disabled={busy||saving} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void load(file);}}/></label>
     {busy&&<p role="status">Reading workbook…</p>}
     {error&&<p role="alert" className="phase-error">{error}</p>}
     {!!rows.length&&<>
-      <p role="status">{fileName} · {rows.length} validated battlefield entries</p>
+      <p role="status">{fileName} · {rows.length} validated battlefield entries · {saved?'Saved/shared':'Local preview'}</p>
+      {saved&&<p className="roster-note">Match: {dateLabel(saved.occurredAt)} · {saved.stage||'Stage unknown'} · {saved.result||'Result unknown'} · Uploaded by {saved.uploader||'Unknown'} on {dateLabel(saved.createdAt)}. <a href={root+'/workbooks/'+saved.id+'/file'}>Download original XLSX</a></p>}
+      <details><summary>Review extracted player rows ({rows.length})</summary>
+        <div className="league-merged-table"><table><thead><tr><th>Field</th>{exportHeaders.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row}><td>{r.field}</td><td>{r.guild}</td><td>{r.player}</td><td>{r.job}</td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}</td>)}</tr>)}
+        </tbody></table></div>
+        <div className="league-export-controls"><button type="button" disabled={rowPage===0} onClick={()=>setRowPage(v=>v-1)}>Previous rows</button><span>{rowPage*50+1}–{Math.min(rows.length,(rowPage+1)*50)} of {rows.length}</span><button type="button" disabled={(rowPage+1)*50>=rows.length} onClick={()=>setRowPage(v=>v+1)}>Next rows</button></div>
+      </details>
+      {source&&<div className="league-export-controls">
+        <label>Attach to recorded match<select disabled={saving} value={matchId} onChange={e=>{setMatchId(e.target.value);setReviewed(false);}}><option value="">Choose matching event</option>{matches.filter(m=>m.opponentGuild.normalize('NFC')===opponent).map(m=><option key={m.id} value={m.id}>{dateLabel(m.occurredAt)} · vs {m.opponentGuild} · {m.result||'Result unknown'}</option>)}</select></label>
+        {!matches.some(m=>m.opponentGuild.normalize('NFC')===opponent)&&<p className="roster-note">Create the match below using the verified event date and exact opponent name: {opponent}. Your preview will remain open.</p>}
+        <label><input type="checkbox" disabled={saving} checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>I reviewed the source, both guilds, metrics and selected match.</label>
+        <button type="button" className="roster-primary" disabled={!matchId||!reviewed||saving||busy} onClick={()=>void save()}>{saving?'Saving…':'Save shared workbook'}</button>
+      </div>}
       <div className="league-export-controls">
         <label>Battlefield<select value={field} onChange={e=>setField(e.target.value as ExportBattlefield|'ALL')}><option value="MAIN">Main</option><option value="SUB">Sub</option><option value="ALL">Combined</option></select></label>
         <label>Values<select value={mode} onChange={e=>setMode(e.target.value as 'count'|'share')}><option value="count">Player count</option><option value="share">Share of guild entries</option></select></label>
         <label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option value="difference">Largest difference</option><option value="own">Aeternum count</option><option value="other">Opponent count</option><option value="name">Alphabetical</option><option value="custom">Custom order</option></select></label>
         <button type="button" onClick={()=>setReverse(v=>!v)}>Swap sides</button>
-        <button type="button" onClick={()=>{setRows([]);setFileName('');setHidden([]);}}>Clear preview</button>
+        <button type="button" disabled={saving||busy} onClick={()=>{setRows([]);setFileName('');setHidden([]);setSource(null);setSaved(null);setReviewed(false);}}>Close analysis</button>
       </div>
       <details><summary>Visible classes and custom order</summary>
         <div className="league-export-controls"><button type="button" onClick={()=>setHidden([])}>Show all</button><button type="button" onClick={()=>setHidden(allClasses)}>Hide all</button></div>

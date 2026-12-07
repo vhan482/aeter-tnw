@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 7 — native workbook storage approved
+
+D-V2-06: Store original XLSX (2 MiB maximum) as PostgreSQL BYTEA, with server-validated structured JSONB row snapshots, match linkage, uploader and SHA-256. One immutable workbook per match, unique source hash globally. Existing screenshot records are independent, not summed with exports. Shared authenticated access, no extra service, no automatic roster enrollment; correction/version workflow is follow-up.
+
+
 ## December 7, 2026 — lightweight release policy (approved)
 
 D-V2-05: Basic build/typecheck, small releases, user-operated VPS deployments and live officer acceptance replace the earlier full-v2 release gate. No dedicated staging or heavy CI expansion; protect existing data and authentication. Backup before risky migrations. Do not claim deployment without evidence.

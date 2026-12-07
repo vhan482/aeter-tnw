@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Native workbook persistence increment
+
+`league_workbook_imports` owns an immutable source snapshot per existing match: original bytes, SHA-256, size, filename, uploader/time, and validated JSONB row array (field, guild, player, job, original row index, twelve safe integer/null metrics). PostgreSQL JSONB preserves exact individual safe integers; aggregate in BigInt. Source file survives screenshot cleanup. No identity inference or cross-source summation. File and rows saved in one INSERT; unique match and source hash reject concurrent duplicate imports. Metadata date/result comes from officer-created match, not the file. No replacement/deletion in this increment.
+
+
 ## December 2026 — Guild League native export (supersedes screenshot-only constraints)
 
 Observed sample workbook has Main and Sub tabs with exact columns: Guild, Player, Job, Kill, Assist, Player Damage, Building Damage, Heal, Endure, Deaths, Revive, Monster, Flag Repair, Boss Kill, Boss Damage. Main may contain boss metrics; Sub building damage can be explicit zero. Do not apply old Sub-only strategy restriction to structured rows. Preserve original labels Endure and Monster until semantics confirmed. All quantities are cumulative, not rates. Sample contains Unicode names, punctuation and damage greater than 32-bit integer. Accept only nonnegative exact integer metrics or blank/null, reject formula/error cells and unsafe numeric values. Use BIGINT/NUMERIC and decimal-string API representation for exact totals, with known-value coverage for averages. Snapshot raw guild/player/job, battlefield, sheet/row, batch/source hash, reviewer, event date, stage/result (not inferred), optional reviewed internal member mapping; external opponents have no member ID requirement. Reject duplicate keys (match, battlefield, guild, player identity) and repeat imports; preserve prior records and auditable corrections. Combined composition is battlefield-entry count, not distinct-player count; class share uses full selected-scope guild denominator.
