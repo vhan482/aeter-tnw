@@ -108,7 +108,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
   }
   return <section className="roster-card league-export-preview">
     <h2>Guild League · shared workbook analysis</h2>
-    <p className="roster-note">Upload a native Main/Sub XLSX to preview locally, then attach it to a recorded match after review. Saved workbooks and results are shared with authorized officers. Screenshot records remain separate and are never added to export totals.</p>
+    <p className="roster-note">Upload a native Main/Sub XLSX to preview locally, then attach it to a recorded match after review. Saved workbooks and results are shared with authorized officers.</p>
     <h3>Saved match workbooks</h3>
     {historyError&&<p className="phase-error" role="alert">{historyError}</p>}
     {!history.length&&!historyError&&<p className="roster-note">No saved workbooks on this page.</p>}

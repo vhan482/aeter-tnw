@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Scoped review mode (supersedes default flags)
+
+Low flags appear only after the officer selects one class and explicitly enables a relevant contribution metric, independent of display/sort metric. All-class browsing and review-off state produce none. Existing 30% deficit, same field/guild/class and coverage rules remain. No hardcoded role mapping; class alone does not prove battle assignment. No automatic disciplinary action.
+
+
 ## Contextual review prompts
 
 Low-contribution flag is calculated only for the selected contribution metric, against same-class/same-field own-guild peers, excluding self. At least 30% below a positive peer average, 3 known peers and 75% coverage. Explicit zero may qualify; missing values, zero baselines, Deaths, Damage Taken and Monster cannot. A flag is a contextual human-review prompt, never a case, score or penalty. No persistence. Threshold is initial UI heuristic, not a validated performance standard.

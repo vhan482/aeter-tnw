@@ -1,5 +1,10 @@
 # Aeternum TNW — Product North Star
 
+## December 8 — Guild League workflow refinement
+
+Guild League native XLSX is the sole active entry interface; historical screenshot data/API retained, manual and OCR UI retired for this module only. Contextual review flags are opt-in per class and relevant contribution metric, independent of normal sorting. Positive contribution highlights remain descriptive. No role inference or automatic disciplinary action.
+
+
 ## December 7, 2026 — Aeternum 2.0 approved direction
 
 This section supersedes the old screenshot-first Guild League workflow and the previous Team Planner priority. Historical requirements below remain valid where not superseded. The goal is a usable, low-cost Guild Operations & Battle Intelligence platform for actual weekly guild use.

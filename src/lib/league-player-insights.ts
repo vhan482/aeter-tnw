@@ -63,3 +63,11 @@ export function lowContributionFlag(metric:ExportMetric,value:number|null|undefi
 export function playerReviewFlag(rows:ExportRow[],player:ExportRow,metric:ExportMetric):PlayerReviewFlag|null{
   return lowContributionFlag(metric,player.metrics[metric],playerPeerMetrics(rows,player,metric).own);
 }
+
+/** Explicit class and contribution metric are required before review flags
+ * are produced. Display/sort metrics never implicitly enable review mode. */
+export const reviewContributionMetrics=contributionMetrics;
+export function scopedPlayerReviewFlag(rows:ExportRow[],player:ExportRow,job:string,metric:ExportMetric|''):PlayerReviewFlag|null{
+  if(!job||!metric||player.job!==job||!reviewContributionMetrics.includes(metric))return null;
+  return playerReviewFlag(rows,player,metric);
+}
