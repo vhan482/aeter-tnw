@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import './roster-workspace.css';
 import { AttendanceView, ActionCenterView } from './Phase3Workspace';
 import { MirrorWorldView } from './MirrorWorldWorkspace';
+import {RegistrySnapshotSync,type RegistrySyncPlan} from './RegistrySnapshotSync';
+import {knownGearScore} from './lib/member-export';
 import {MemberGrowthView} from './MemberGrowthWorkspace';
 import { GuildLeagueView } from './GuildLeagueWorkspace';
 
@@ -95,13 +97,17 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
   const [legacy,setLegacy]=useState<LegacyCandidate[]|null>(null);
   const [showImport,setShowImport]=useState(false);
   const [approval,setApproval]=useState(false);
+  const [syncPlan,setSyncPlan]=useState<RegistrySyncPlan|null>(null);
+  const [syncRefresh,setSyncRefresh]=useState(0);
+  const [snapshotOnly,setSnapshotOnly]=useState(false);
+  const observations=useMemo(()=>new Map((syncPlan?.entries??[]).filter(r=>r.state==='matched'&&r.memberId).map(r=>[r.memberId!,r.row])),[syncPlan]);
   const selected=members.find(m=>m.id===selectedId)||null;
-  const filtered=useMemo(()=>members.filter(m=>m.characterName.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())),[members,search]);
+  const filtered=useMemo(()=>members.filter(m=>(!snapshotOnly||observations.has(m.id))&&m.characterName.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())),[members,search,snapshotOnly,observations]);
   const active=members.filter(m=>m.memberStatus==='ACTIVE').length;
 
   async function loadMembers(keepSelected=true) {
     const data=await call<{members:Member[];total:number}>('/api/management/members?limit=250',{},onExpired);
-    setMembers(data.members);setTotal(data.total);
+    setMembers(data.members);setTotal(data.total);setSyncRefresh(v=>v+1);
     if(!keepSelected)setSelectedId(null);
     else setSelectedId(old=>old && data.members.some(m=>m.id===old)?old:null);
   }
@@ -112,7 +118,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
       .catch(e=>{if(mounted)setError(e instanceof Error?e.message:'Could not load guild roster');})
       .finally(()=>{if(mounted)setLoading(false);});
     return ()=>{mounted=false;};
-  },[onExpired]);
+  },[onExpired,section]);
   useEffect(()=>{
     if(!selectedId){setSnapshots([]);return;}
     let mounted=true;
@@ -228,17 +234,18 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
     </aside>
     <main className="roster-main">
       {(section==='members'||section==='growth')&&<nav className="roster-member-views" aria-label="Members workspace">
-        <button type="button" aria-pressed={section==='growth'} onClick={()=>setSection('growth')}>Snapshots &amp; growth</button>
-        <button type="button" aria-pressed={section==='members'} onClick={()=>setSection('members')}>Registry &amp; verified GR</button>
+        <button type="button" aria-pressed={section==='growth'} onClick={()=>setSection('growth')}>Guild Dossier</button>
+        <button type="button" aria-pressed={section==='members'} onClick={()=>setSection('members')}>Member Registry</button>
       </nav>}
       {section==='members'?<>
       <header className="roster-top">
         <div><span className="roster-eyebrow">GUILD COMMAND CENTER / ROSTER</span><h1>Member Registry</h1>
-          <p>Server-backed members and verified weekly Gear Rating. No inferred scores.</p></div>
+          <p>Shared member identities with latest Dossier observations and separately verified weekly GR.</p></div>
         <span className="roster-server-pill">● PostgreSQL · Shared</span>
       </header>
       {error&&<div className="roster-error" role="alert">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
       {message&&<div className="roster-success" role="status">{message}<button onClick={()=>setMessage('')}>Dismiss</button></div>}
+      <RegistrySnapshotSync onExpired={onExpired} onPlan={setSyncPlan} onSynced={()=>loadMembers()} refreshToken={syncRefresh}/>
       <section className="roster-kpis">
         <div><small>Registered members</small><strong>{total}</strong><span>Server database</span></div>
         <div><small>Active members</small><strong>{active}</strong><span>Current roster</span></div>
@@ -249,16 +256,18 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
           <div className="roster-card-title"><div><h2>Guild roster</h2><p>Names are matched by stable member ID, never list position.</p></div><button className="roster-primary" onClick={startNew}>+ Add member</button></div>
           <div className="roster-search"><input value={search} onChange={e=>setSearch(e.target.value)}
             placeholder="Search character name…" aria-label="Search members"/></div>
+          {syncPlan?.snapshot&&<label className="roster-check"><input type="checkbox" checked={snapshotOnly} onChange={e=>setSnapshotOnly(e.target.checked)}/>Only profiles present in latest Dossier</label>}
           {loading?<p>Loading roster…</p>:<div className="roster-table-wrap"><table><thead><tr>
-            <th>Character</th><th>Class / combat role</th><th>Status</th><th></th>
+            <th>Character</th><th>Class / combat role</th><th>Status</th><th>Dossier GR</th><th></th>
           </tr></thead><tbody>
             {filtered.map(member=><tr key={member.id} className={selectedId===member.id?'roster-highlight':''}>
-              <td><strong>{member.characterName}</strong><small>{member.guildRole||'Guild rank unknown'}</small></td>
-              <td>{member.jobClass||'—'}<small>{member.combatRole||'—'}</small></td>
+              <td><strong>{member.characterName}</strong><small>{observations.get(member.id)?.position??member.guildRole??'Guild rank unknown'}</small></td>
+              <td>{observations.get(member.id)?.job??member.jobClass??'—'}<small>{member.combatRole||'—'}</small></td>
               <td><span className="roster-status">{labels[member.memberStatus]}</span></td>
+              <td>{knownGearScore(observations.get(member.id))?.toLocaleString()??'—'}{syncPlan?.snapshot&&<small>{observations.has(member.id)?'Recorded in Dossier':'Not recorded'}</small>}</td>
               <td><button onClick={()=>{setSelectedId(member.id);setEditing(false);setAdding(false);setCorrecting(null);}}>View</button></td>
             </tr>)}
-            {!filtered.length&&<tr><td colSpan={4} className="roster-empty">No members found. Add members or review a legacy import.</td></tr>}
+            {!filtered.length&&<tr><td colSpan={5} className="roster-empty">No matching registry profiles. Review Dossier enrollment or adjust filters.</td></tr>}
           </tbody></table></div>}
           {total>members.length&&<p className="roster-note">Showing first {members.length} of {total} records. Server pagination is available; expanded table controls will follow.</p>}
           {total===0&&<div className="roster-import-trigger"><p>Have members in the old browser prototype?</p><button onClick={previewLegacy}>Preview browser roster import</button></div>}
@@ -285,6 +294,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
               <span>Guild rank: <b>{selected.guildRole||'—'}</b></span>
               <span>Joined: <b>{selected.joinedOn||'Unknown'}</b></span>
               <span>Record version: <b>{selected.version}</b></span></div>
+            {observations.has(selected.id)&&<p className="roster-note">Latest Dossier: {knownGearScore(observations.get(selected.id))?.toLocaleString()??'Unknown'} GR · {observations.get(selected.id)?.job??'Unknown class'} · {observations.get(selected.id)?.position??'Unknown position'}. Recorded observation, not a verified weekly GR entry.</p>}
             <div className="roster-subsection"><h3>Weekly Gear Rating</h3><p>Use your guild's chosen reporting-week start date. The roster Rating column is not automatically assumed to be GR.</p></div>
             <form className="roster-form" onSubmit={e=>void submitRating(e)}>
               <label className="roster-field">Reporting week start<input type="date" disabled={!!correcting} required value={weekStart} onChange={e=>setWeekStart(e.target.value)}/></label>
