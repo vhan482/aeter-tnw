@@ -16,6 +16,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
   const [whalePending,setWhalePending]=useState(false);
   const [whaleReload,setWhaleReload]=useState(0);
   const [excludeWhales,setExcludeWhales]=useState(false);
+  const [excludeReviewWhales,setExcludeReviewWhales]=useState(true);
   const savedId=saved?.id??'';
   useEffect(()=>{
     let cancelled=false;
@@ -281,7 +282,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
       })}
       {!classes.length&&<p>No visible classes in this battlefield.</p>}
       <LeagueClassPerformance rows={rows} field={field} opponent={opponent} visible={allClasses.filter(job=>!hidden.includes(job))} order={classes.map(r=>r.job)} reverse={reverse}/>
-      <LeaguePlayerReview key={(saved?.id??fileName)+':'+field} rows={rows} field={field} opponent={opponent} whaleKeys={whaleReady?whaleState.keys:new Set<string>()} whaleReady={whaleReady} whalePending={whalePending} whaleError={whaleState.id===savedId?whaleState.error:''} savedWorkbook={!!saved} excludeWhales={excludeWhales&&whaleReady} onExcludeWhales={setExcludeWhales} onToggleWhale={toggleWhale} onReloadWhales={()=>setWhaleReload(v=>v+1)}/>
+      <LeaguePlayerReview key={(saved?.id??fileName)+':'+field} rows={rows} field={field} opponent={opponent} whaleKeys={whaleReady?whaleState.keys:new Set<string>()} whaleReady={whaleReady} whalePending={whalePending} whaleError={whaleState.id===savedId?whaleState.error:''} savedWorkbook={!!saved} excludeWhales={excludeWhales&&whaleReady} onExcludeWhales={setExcludeWhales} excludeReviewWhales={excludeReviewWhales} onExcludeReviewWhales={setExcludeReviewWhales} onToggleWhale={toggleWhale} onReloadWhales={()=>setWhaleReload(v=>v+1)}/>
     </div>}
   </section>;
 }

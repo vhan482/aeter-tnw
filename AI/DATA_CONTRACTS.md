@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Whale-aware individual review (supersedes listing-only scope)
+
+Separate transient peer-review exclusion defaults on for saved workbooks. The full immutable row set is filtered by marked exact guild/player pairs before individual peer aggregation, flags and contribution highlights. Listing/search/pagination do not restrict peers. Same-class/field/guild, self exclusion, 3 known peers, 75% coverage and existing thresholds remain. Marked subjects are not graded in exclusion mode; their source values remain visible if listing exclusion is off. All-player benchmark is explicitly selectable. While saved tags are unavailable, requested non-whale review is paused rather than silently using all players. Unsaved preview uses all-player peers. Class totals and composition unchanged.
+
+
 ## Whale tags
 
 Separate league_whale_tags table with exact normalized guild/player pair unique, marked boolean, last updater and timestamp. GET /workbooks/:id/whales returns marked identities present in saved workbook; PATCH with field,row,marked validates source row against immutable workbook and derives identity server-side. Authenticated League staff may update with CSRF, last write wins. Same exact identity shares tag across fields/matches, no inferred rename/guild transfer. Unmarked is not evidence of spending status. UI listing filter is transient, default off. No metric/coverage or source mutation.

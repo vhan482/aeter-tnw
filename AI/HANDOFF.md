@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — whale-aware individual performance review
+
+PR 22 production build/migration 10/10 verified by operator, screenshot confirms live whale toggle. User requests excluding marked whales from damage review flags. Independent peer-review exclusion defaults on; listing exclusion defaults off. When review exclusion is active, both guilds' marked identities leave review subjects and comparison cohorts, flag and highlight calculations use the same non-whale rows, minimum coverage/peer rules unchanged. All-player benchmark explicitly selectable. Saved tag loading failure pauses whale-excluded review, unsaved preview uses all players. Original rows, class totals/lineup and shared tags unchanged. Frontend only; CI and live acceptance pending.
+
+
 ## December 8 — manual whale listing filter
 
 Officer demo accepted PR 21; user requests reversible whale toggle near player and filter, design deferred. Shared manual tags for saved workbook identities (exact guild + player name, no auto inference or cross-guild identity merge), persist across matches/fields, all authenticated League staff can mark/unmark under CSRF protection, last updater/time retained. Listing-only filter default off, class/peer/flags untouched, saved workbook rows unchanged. No tagging unsaved previews; refresh tags on demand. Migration 0009 required, CI and live acceptance pending.
