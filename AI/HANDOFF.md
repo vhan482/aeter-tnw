@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## 2026-12-07 — first incremental release and class performance branch
+
+PR #12 merged at 8abc9ba0 after green CI run 47841531647. Eligible for officer live review after build and existing deployment prerequisites; not confirmed deployed. Next branch adds all 12 export metric comparisons by class, exact BigInt sums, known-entry average and coverage, shared battlefield/class filters. No server writes, no migration, no real guild fixture. Basic CI/build and user live feedback are now approved release workflow; do not wait for full v2. Persistent import and dashboard settings remain pending.
+
+
 ## 2026-12-07 — Aeternum 2.0 reactivation
 
 Baseline main f9a77712. Approved native export-first League, customizable lineup comparison and P0 Team Planner. First feature increment adds local XLSX preview and comparison in the existing authenticated League workspace, without sending workbook data to server. No real match/player fixture in public Git. Persistent importer, reviewed identity mapping, historical metrics, dashboard preference storage and planning remain outstanding. CI/browser acceptance not yet verified at authoring. No production changes. Do not deploy this preview as a complete v2 release.
