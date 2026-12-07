@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {readMemberWorkbook,compareMemberSnapshots,knownGearScore,type MemberExportRow,type Resolution,type ResolutionChange} from './lib/member-export';
+import {DossierOverview} from './DossierOverview';
 import {MemberChangeReview} from './MemberChangeReview';
 import './member-growth.css';
 type Meta={id:string;originalName:string;rowCount:number;createdAt:string;capturedAt:string|null;notes:string|null;uploader:string|null};
@@ -90,6 +91,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
   return <div className="member-growth">
     <header className="roster-top"><div><span className="roster-eyebrow">GUILD COMMAND CENTER / GROWTH</span><h1>Guild Dossier</h1><p>Upload roster exports, preserve dated snapshots and compare Gear Score progress.</p></div><span className="roster-server-pill">Shared snapshots</span></header>
     {error&&<p className="roster-error" role="alert">{error}</p>}{message&&<p className="roster-success" role="status">{message}</p>}
+    <DossierOverview onExpired={onExpired} version={version} onOpen={id=>{if(!busy)void open(id);}}/>
     <section className="roster-card"><h2>Import member snapshot</h2><p className="roster-note">CSV with native headers or XLSX with one Members worksheet, up to 2 MiB. Online Status is ignored. After saving, use Member Registry to review and enroll missing profiles. Verified weekly GR is unchanged.</p>
       <label className="roster-field">CSV or Excel file<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void load(f);}}/></label>
       {file&&<><p>{file.name} · {preview.length} recorded members</p><div className="member-growth-controls">
