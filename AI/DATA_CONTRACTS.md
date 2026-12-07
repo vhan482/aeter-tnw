@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Player contribution highlights
+
+Computed match-local display tags only. Compare the selected entry to same-class same-battlefield peers in the selected guild (own excludes self). Minimum 3 known peers and 75% known coverage. Positive contribution metrics: kills, assists, player/building damage, healing, revives, flag repairs, boss kills/damage. Thresholds +20% above average, +50% standout, 2× exceptional, calculated exactly using BigInt; displayed percentages/multipliers round down. Zero baseline with positive value is descriptive, not a tier of merit. Missing or insufficient data suppresses tag. Damage Taken, Deaths, Monster remain contextual/ungraded. These thresholds are UI heuristics, not validated game-performance scores.
+
+
 ## Native individual review
 
 Individual review is read-only and scoped to a workbook. Cohorts match exact recorded job and battlefield; own-guild peer average excludes the selected identity in that field, other guild average includes only known values. Filters never change benchmark populations. Unknown values sort last. Combined shows distinct battlefield entries rather than unverified unique identities. No universal score, auto discipline, or historical identity inference.
