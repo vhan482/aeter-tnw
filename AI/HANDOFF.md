@@ -1,5 +1,9 @@
 # Agent Handoff / Current Project State
 
+## December 8 — compact match and player analytics
+
+Production c121fbd confirmed built, migration count 9, API healthy/ready and matching origin/published index checksum; user screenshot confirms saved 267-entry workbook displayed. New frontend-only PR condenses analysis into match identity/result, segmented battlefield selector, entry counts and collapsed display/source settings. Existing controls, notes, source rows and download remain accessible. Player accordion uses compact inline highlights, grouped combat/support and objective metric tables (side-by-side when container width permits), exact values and inline coverage; explanations collapsed. No metric calculation, role flags, API or schema changes. CI and live viewport acceptance pending.
+
 ## December 8 — single-panel workbook intake
 
 User requests compact first-row upload instead of jumping between forms. Top upload panel includes local XLSX validation, detected opponent, explicit Manila date/time (or existing match), optional stage/result and 2000-character shared notes, row review and one save. POST /workbooks atomically creates match + workbook or attaches to existing match. Old endpoint remains compatible. Migration 0008 adds nullable notes; existing records unchanged. This branch includes PR 17 as its parent, so deploy both together after CI and migration. No screenshot OCR restored. CI and live acceptance pending.

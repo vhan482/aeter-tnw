@@ -81,3 +81,63 @@
 .league-saved-notes{padding:12px;border:1px solid #425268;border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap}
 .league-saved-notes p{margin:6px 0 0}
 @media(max-width:650px){.league-upload-panel{padding:12px}.league-intake-grid{grid-template-columns:1fr}.league-intake-footer .roster-primary{width:100%}}
+
+/* Compact match header and optional advanced controls. */
+.league-analysis-toolbar{display:grid;gap:12px;background:#121d2b;border:1px solid #425268;border-radius:10px;padding:16px;margin:16px 0;min-width:0}
+.league-analysis-heading,.league-analysis-navigation{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.league-analysis-identity{min-width:0;overflow-wrap:anywhere}
+.league-analysis-identity h2{margin:4px 0;font-size:1.35rem}
+.league-analysis-identity h2 span{font-size:.8em;color:#a3b4c6;font-weight:400}
+.league-analysis-meta{font-size:.82rem;color:#a3b4c6;margin:0}
+.league-analysis-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.league-analysis-toolbar button,.league-source-download{font:inherit;font-size:.85rem;color:#e4edf7;background:#1c2c3d;border:1px solid #425268;border-radius:7px;padding:8px 12px;cursor:pointer}
+.league-analysis-toolbar button:disabled{opacity:.5;cursor:default}
+.league-analysis-toolbar button:focus-visible,.league-analysis-toolbar summary:focus-visible,.league-source-download:focus-visible{outline:2px solid #7ebde0;outline-offset:2px}
+.league-match-result{border:1px solid #425268;border-radius:6px;padding:6px 9px;font-size:.8rem;font-weight:600;color:#bccad9}
+.league-match-result[data-result=WIN]{border-color:#4e826a;color:#a4d9b9}
+.league-match-result[data-result=LOSS]{border-color:#a46d6d;color:#efb7b7}
+.league-field-switch{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;background:#0f1926;border:1px solid #35465b;border-radius:9px}
+.league-field-switch button{background:transparent;border-color:transparent}
+.league-field-switch button[aria-pressed=true]{background:#c5a875;color:#14202b;font-weight:600}
+.league-analysis-quick-stats{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.85rem}
+.league-analysis-quick-stats small{color:#a3b4c6}
+.league-analysis-disclosures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.league-analysis-disclosure{min-width:0;border:1px solid #35465b;border-radius:7px;padding:8px 10px}
+.league-analysis-disclosure[open]{grid-column:1/-1}
+.league-analysis-disclosure summary{cursor:pointer;font-size:.85rem;color:#c7d5e4}
+.league-analysis-disclosure .league-saved-notes{margin:10px 0}
+.league-source-download{display:inline-block;text-decoration:none}
+.league-combined-note{margin:0}
+.league-lineup-title{margin:12px 0 6px}
+@media(max-width:650px){.league-analysis-disclosures{grid-template-columns:1fr}.league-analysis-toolbar{padding:12px}}
+
+/* Dense player details; keep exact values and coverage, no clipping. */
+.league-player-detail-row .league-player-compact{padding:10px 12px;container-type:inline-size}
+.league-compact-player-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.league-player-detail-row .league-compact-player-heading h4{margin:0 0 2px;font-size:1rem}
+.league-compact-player-heading small,.league-compact-player-heading label{font-size:.75rem;color:#b6c8d9}
+.league-compact-player-heading label{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.league-compact-player-heading select{font:inherit;color:#e4edf7;background:#1c2c3d;border:1px solid #425268;border-radius:5px;padding:5px}
+.league-player-compact .league-review-flag-detail{margin:8px 0;padding:6px 9px;font-size:.8rem}
+.league-player-compact .league-review-flag-detail p{margin:3px 0;font-size:.73rem}
+.league-compact-highlights{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.league-compact-tag{display:flex;gap:5px;align-items:baseline;flex-wrap:wrap;border:1px solid #45617a;border-radius:5px;background:#1c2c3d;padding:4px 7px;font-size:.75rem;overflow-wrap:anywhere}
+.league-compact-tag small{color:#b6c8d9;font-size:.68rem}
+.league-compact-tag[data-tier="Exceptional"]{border-color:#bda16a;color:#f3dba9}
+.league-compact-tag[data-tier="Standout"],.league-compact-tag[data-tier="Above average"]{border-color:#639b86}
+.league-compact-empty{font-size:.75rem;color:#a3b4c6;margin:6px 0}
+.league-compact-metrics{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+@container (min-width:1120px){.league-compact-metrics{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}}
+.league-compact-metric-group{min-width:0;border:1px solid #35465b;border-radius:6px;padding:6px}
+.league-compact-metric-group h5{margin:2px 4px 4px;font-size:.82rem;color:#dce7f5}
+.league-compact-metric-scroll{overflow-x:auto}
+.league-player-detail-row .league-player-compact .league-compact-metric-scroll table{min-width:490px;width:100%;border-collapse:collapse}
+.league-player-detail-row .league-player-compact .league-compact-metric-scroll :is(th,td){font-size:.75rem;padding:4px 6px;line-height:1.25;vertical-align:middle;font-variant-numeric:tabular-nums;white-space:nowrap;overflow-wrap:normal}
+.league-player-detail-row .league-player-compact .league-compact-metric-scroll th:first-child{white-space:normal;text-align:left}
+.league-player-detail-row .league-player-compact .league-compact-metric-scroll :is(th,td):not(:first-child){text-align:right}
+.league-compact-player-value{font-weight:600;color:#f3f6fb}
+.league-compact-coverage{font-size:.65rem;color:#a3b4c6;margin-left:4px;display:inline-block}
+.league-compact-review-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-top:6px;color:#a3b4c6;font-size:.72rem}
+.league-compact-review-footer details[open]{width:100%}
+.league-compact-review-footer summary{cursor:pointer}
+.league-compact-review-footer p{margin:4px 0}
