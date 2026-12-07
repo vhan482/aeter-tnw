@@ -155,13 +155,14 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
   }
   return <section className="roster-card league-export-preview">
     <section className="league-upload-panel" aria-labelledby="league-upload-heading">
-      <div className="league-upload-head"><div><span className="roster-eyebrow">MATCH INTAKE</span><h2 id="league-upload-heading">Import Guild League results</h2><p className="roster-note">One form. Upload the native export, confirm match details, review and save.</p></div><span className="league-upload-format">XLSX · 2 MiB max</span></div>
+      <div className="league-upload-head"><div><span className="roster-eyebrow">MATCH INTAKE</span><h2 id="league-upload-heading">Import Guild League results</h2><p className="roster-note">One form. Upload the native export, confirm match details, review and save.</p></div><span className="league-upload-format">CSV / XLSX · 2 MiB max</span></div>
       <div className="league-intake-steps" aria-label="Import progress">
         {['Upload workbook','Match details','Review & save'].map((label,i)=><span key={label} data-current={i===(source?(reviewed?2:1):0)}><b>{i+1}</b>{label}</span>)}
       </div>
       <div className="league-upload-file">
         <label htmlFor="league-xlsx">1 · Native game export (Main & Sub)</label>
-        <input id="league-xlsx" type="file" accept=".xlsx" disabled={busy||saving} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void load(file);}}/>
+        <p className="roster-note">XLSX: Main and Sub sheets. CSV: first column Battlefield (MAIN or SUB), followed by the original 15 columns. Both guilds and battlefields are required.</p>
+        <input id="league-xlsx" type="file" accept=".csv,.xlsx" disabled={busy||saving} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void load(file);}}/>
         <p className="roster-note">{source?fileName+' · '+rows.length+' validated battlefield entries':'Both guilds and all 12 statistics are extracted automatically.'}</p>
       </div>
       {busy&&<p role="status">Reading workbook…</p>}
@@ -223,7 +224,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
             <p className="roster-note">Workbook: {fileName} · {saved?'Saved/shared':'Local preview only'}.</p>
             {saved&&<>
               <p className="roster-note">Stage: {saved.stage||'Not specified'} · Uploaded by {saved.uploader||'Unknown'} on {dateLabel(saved.createdAt)}.</p>
-              <a className="league-source-download" href={root+'/workbooks/'+saved.id+'/file'}>Download original XLSX</a>
+              <a className="league-source-download" href={root+'/workbooks/'+saved.id+'/file'}>Download original file</a>
               <LeagueAnomalyReview key={saved.id} rows={rows} editable={false}/>
               {saved.notes&&<div className="league-saved-notes"><strong>Match comments</strong><p>{saved.notes}</p></div>}
       <details><summary>View original data rows ({rows.length})</summary>

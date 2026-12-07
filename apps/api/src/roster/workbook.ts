@@ -1,3 +1,4 @@
+import {parseCsv,supportedExportName,isCsvName} from '../ops/native-csv.js';
 import ExcelJS from 'exceljs';
 import {checkWorkbookZip} from '../league/workbook.js';
 // Exact native roster export. Id is a source row identifier, not a character identity.
@@ -33,7 +34,14 @@ export function parseMemberRows(cells:unknown[][]):MemberExportRow[]{
   return out;
 }
 
-export async function parseMemberWorkbook(data:Buffer){
+export function parseMemberCsv(bytes:Uint8Array):MemberExportRow[]{
+  const cells=parseCsv(bytes,MAX_MEMBER_ROWS+1,12);
+  for(let i=1;i<cells.length;i++)if(cells[i].some(v=>v!=='')&&cells[i].length!==cells[0].length)throw Error('Members CSV record '+(i+1)+': unexpected column count');
+  return parseMemberRows(cells);
+}
+export async function parseMemberWorkbook(data:Buffer,filename='members.xlsx'){
+  if(!supportedExportName(filename))throw Error('Use CSV or XLSX');
+  if(isCsvName(filename))return parseMemberCsv(data);
   checkWorkbookZip(data);
   const wb=new ExcelJS.Workbook();
   await wb.xlsx.load(data as unknown as Parameters<typeof wb.xlsx.load>[0]);

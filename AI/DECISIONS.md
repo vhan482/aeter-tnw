@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 8 — file format parity and Members navigation
+
+D-V2-14: User requests CSV or Excel intake for member snapshots and Guild League. Accept UTF-8 CSV and modern XLSX using existing typed validation, no legacy BIFF XLS parser or dependency added. League CSV must explicitly label Battlefield, one file per match. Reuse byte/hash storage; exact-byte duplicate detection only (different encodings can be distinct uploads). Keep Members as one sidebar item, default snapshots/growth and secondary registry tab. Existing roster/weekly GR independent.
+
+
 ## December 8 — reviewed membership changes
 
 D-V2-13: Missing names alone are not evidence of leaving or joining. Officers explicitly confirm new/left or connect two unmatched old/new names. Decisions apply to the chosen chronological pair, are reversible and versioned separately from immutable workbook bytes. Zero Gear Score treated as unknown for growth, source value retained. No global alias merge or canonical roster lifecycle changes yet.

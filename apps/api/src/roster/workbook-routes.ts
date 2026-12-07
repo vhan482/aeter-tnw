@@ -1,3 +1,4 @@
+import {supportedExportName,isCsvName} from '../ops/native-csv.js';
 import type {Express,Request,Response,NextFunction} from 'express';
 import type pg from 'pg';
 import {createHash} from 'node:crypto';
@@ -21,7 +22,7 @@ export function registerMemberWorkbookRoutes(app:Express,pool:pg.Pool,guards:Gua
   const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_WORKBOOK_BYTES,files:1,fields:2,fieldSize:10000,parts:4}}).single('workbook') as unknown as (req:Request,res:Response,cb:(err?:unknown)=>void)=>void;
   const multipart=(req:Request,res:Response,next:NextFunction)=>upload(req,res,err=>{
     if(!err){next();return;}
-    res.status(err instanceof multer.MulterError&&err.code==='LIMIT_FILE_SIZE'?413:400).json({error:'Invalid XLSX upload or file exceeds 2 MiB'});
+    res.status(err instanceof multer.MulterError&&err.code==='LIMIT_FILE_SIZE'?413:400).json({error:'Invalid CSV/XLSX upload or file exceeds 2 MiB'});
   });
   const rate=rateLimit({windowMs:60*60*1000,limit:30,standardHeaders:'draft-7',legacyHeaders:false,message:{error:'Too many snapshot uploads; try later'}});
   let parsing=false;
@@ -74,14 +75,15 @@ export function registerMemberWorkbookRoutes(app:Express,pool:pg.Pool,guards:Gua
   }));
   app.get(base+'/:id/file',wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
-    const [record]=await db.select({workbook:imports.workbook}).from(imports).where(eq(imports.id,id.data)).limit(1);
+    const [record]=await db.select({workbook:imports.workbook,originalName:imports.originalName}).from(imports).where(eq(imports.id,id.data)).limit(1);
     if(!record){notFound(res);return;}
-    res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition','attachment; filename="member-snapshot-'+id.data+'.xlsx"');res.send(record.workbook);
+    const csv=isCsvName(record.originalName);
+    res.setHeader('Content-Type',csv?'text/csv; charset=utf-8':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition','attachment; filename="member-snapshot-'+id.data+(csv?'.csv':'.xlsx')+'"');res.send(record.workbook);
   }));
   app.post(base,guards.csrf,rate,multipart,wrap(async(req,res)=>{
     const file=req.file;
-    if(!file||req.body?.reviewed!=='true'||!file.originalname.toLowerCase().endsWith('.xlsx')||!file.size){invalid(res);return;}
+    if(!file||req.body?.reviewed!=='true'||!supportedExportName(file.originalname)||!file.size){invalid(res);return;}
     let raw:unknown;try{raw=JSON.parse(req.body.context??'{}');}catch{invalid(res);return;}
     const context=z.object({capturedAt:z.string().datetime({offset:true}).nullable().default(null),notes:z.string().trim().max(2000).transform(s=>s||null).nullable().default(null)}).strict().safeParse(raw);
     if(!context.success){invalid(res);return;}
@@ -92,8 +94,8 @@ export function registerMemberWorkbookRoutes(app:Express,pool:pg.Pool,guards:Gua
       if((await db.select({id:imports.id}).from(imports).where(eq(imports.sha256,sha256)).limit(1)).length){res.status(409).json({error:'This exact workbook has already been saved'});return;}
       const disk=await statfs('/');if(Number(disk.bavail)*Number(disk.bsize)<512*1024*1024){res.status(507).json({error:'Insufficient server storage'});return;}
       let rows:Awaited<ReturnType<typeof parseMemberWorkbook>>;
-      try{rows=await parseMemberWorkbook(file.buffer);}catch{res.status(422).json({error:'Invalid Members XLSX: verify exact headers, unique players/Ids, whole numbers and archive limits'});return;}
-      const originalName=basename(file.originalname.replaceAll('\\','/')).replace(/[\x00-\x1f\x7f]/g,'').slice(0,160)||'members.xlsx';
+      try{rows=await parseMemberWorkbook(file.buffer,file.originalname);}catch{res.status(422).json({error:'Invalid member CSV/XLSX: verify exact headers, unique players/Ids, numeric values and file limits'});return;}
+      const originalName=basename(file.originalname.replaceAll('\\','/')).replace(/[\x00-\x1f\x7f]/g,'').replace(/\.(csv|xlsx)$/i,'').slice(0,155)+(isCsvName(file.originalname)?'.csv':'.xlsx');
       try{
         const [record]=await db.insert(imports).values({originalName,sha256,bytes:file.size,workbook:file.buffer,rows,rowCount:rows.length,capturedAt:context.data.capturedAt?new Date(context.data.capturedAt):null,notes:context.data.notes,uploadedBy:actor(res).id}).returning(meta);
         res.status(201).json({snapshot:record});

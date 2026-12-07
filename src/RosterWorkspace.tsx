@@ -73,7 +73,7 @@ function Field({title,value,onChange}:{title:string;value:string|null;onChange:(
 export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onExpired}:{
   officer:Officer;onSignOut:()=>void;onManageOfficers:()=>void;onExpired:()=>void
 }){
-  const [section,setSection]=useState<'members'|'growth'|'attendance'|'actions'|'mirror'|'league'>('members');
+  const [section,setSection]=useState<'members'|'growth'|'attendance'|'actions'|'mirror'|'league'>('growth');
   const [members,setMembers]=useState<Member[]>([]);
   const [total,setTotal]=useState(0);
   const [selectedId,setSelectedId]=useState<string|null>(null);
@@ -208,10 +208,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
     <aside className="roster-sidebar">
       <div className="roster-brand"><span className="roster-mark">⚔</span><div><strong>AETERNUM</strong><small>Guild Operations</small></div></div>
       <span className="roster-section-label">MANAGEMENT</span>
-      <button type="button" className={section==='members'?'roster-nav-active':'roster-nav-muted'} onClick={()=>setSection('members')}>
-        ▦ <span>Member Registry</span>
-      </button>
-      <button type="button" className={section==='growth'?'roster-nav-active':'roster-nav-muted'} onClick={()=>setSection('growth')}>↗ <span>Member Growth</span></button>
+      <button type="button" className={section==='members'||section==='growth'?'roster-nav-active':'roster-nav-muted'} onClick={()=>{if(section!=='members'&&section!=='growth')setSection('growth');}}>▦ <span>Members</span></button>
       <button type="button" className={section==='attendance'?'roster-nav-active':'roster-nav-muted'} onClick={()=>setSection('attendance')}>
         ◷ <span>Attendance</span>
       </button>
@@ -230,6 +227,10 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
       </div>
     </aside>
     <main className="roster-main">
+      {(section==='members'||section==='growth')&&<nav className="roster-member-views" aria-label="Members workspace">
+        <button type="button" aria-pressed={section==='growth'} onClick={()=>setSection('growth')}>Snapshots &amp; growth</button>
+        <button type="button" aria-pressed={section==='members'} onClick={()=>setSection('members')}>Registry &amp; verified GR</button>
+      </nav>}
       {section==='members'?<>
       <header className="roster-top">
         <div><span className="roster-eyebrow">GUILD COMMAND CENTER / ROSTER</span><h1>Member Registry</h1>

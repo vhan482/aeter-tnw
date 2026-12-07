@@ -1,3 +1,4 @@
+import {supportedExportName,isCsvName} from '../ops/native-csv.js';
 import type {Express,Request,Response,NextFunction} from 'express';
 import type pg from 'pg';
 import {createHash} from 'node:crypto';
@@ -22,7 +23,7 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
   const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_WORKBOOK_BYTES,files:1,fields:2,fieldSize:32000,parts:4}}).single('workbook') as unknown as (req:Request,res:Response,cb:(err?:unknown)=>void)=>void;
   const multipart=(req:Request,res:Response,next:NextFunction)=>upload(req,res,err=>{
     if(!err){next();return;}
-    res.status(err instanceof multer.MulterError&&err.code==='LIMIT_FILE_SIZE'?413:400).json({error:'Invalid XLSX upload or file exceeds 2 MB'});
+    res.status(err instanceof multer.MulterError&&err.code==='LIMIT_FILE_SIZE'?413:400).json({error:'Invalid CSV/XLSX upload or file exceeds 2 MB'});
   });
   const rate=rateLimit({windowMs:60*60*1000,limit:30,standardHeaders:'draft-7',legacyHeaders:false,message:{error:'Too many workbook uploads; try later'}});
   let parsing=false;
@@ -56,7 +57,7 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
   }));
   app.patch(base+'/workbooks/:id/whales',guards.csrf,wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.id);
-    const body=z.object({field:z.enum(['MAIN','SUB']),row:z.number().int().min(2).max(1001),marked:z.boolean()}).strict().safeParse(req.body);
+    const body=z.object({field:z.enum(['MAIN','SUB']),row:z.number().int().min(2).max(2001),marked:z.boolean()}).strict().safeParse(req.body);
     if(!id.success||!body.success){invalid(res);return;}
     const [record]=await db.select({rows:imports.rows}).from(imports).where(eq(imports.id,id.data)).limit(1);
     if(!record){notFound(res);return;}
@@ -69,10 +70,11 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
   }));
   app.get(base+'/workbooks/:id/file',wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
-    const [record]=await db.select({workbook:imports.workbook}).from(imports).where(eq(imports.id,id.data)).limit(1);
+    const [record]=await db.select({workbook:imports.workbook,originalName:imports.originalName}).from(imports).where(eq(imports.id,id.data)).limit(1);
     if(!record){notFound(res);return;}
-    res.setHeader('Content-Type',mime);
-    res.setHeader('Content-Disposition','attachment; filename="guild-league-'+id.data+'.xlsx"');
+    const csv=isCsvName(record.originalName);
+    res.setHeader('Content-Type',csv?'text/csv; charset=utf-8':mime);
+    res.setHeader('Content-Disposition','attachment; filename="guild-league-'+id.data+(csv?'.csv':'.xlsx')+'"');
     res.send(record.workbook);
   }));
   const notesInput=z.string().trim().max(2000).transform(s=>s||null).nullable().default(null);
@@ -85,7 +87,7 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
   ]);
   async function saveWorkbook(req:Request,res:Response,existingId?:string){
     const file=req.file;
-    if(!file||req.body?.reviewed!=='true'||!file.originalname.toLowerCase().endsWith('.xlsx')||!file.size){invalid(res);return;}
+    if(!file||req.body?.reviewed!=='true'||!supportedExportName(file.originalname)||!file.size){invalid(res);return;}
     let raw:unknown;
     try{raw=existingId?{mode:'existing',matchId:existingId,notes:req.body.notes??null}:JSON.parse(req.body.context??'');}
     catch{invalid(res);return;}
@@ -102,7 +104,7 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
       const disk=await statfs('/');
       if(Number(disk.bavail)*Number(disk.bsize)<512*1024*1024){res.status(507).json({error:'Insufficient server storage'});return;}
       let rows:Awaited<ReturnType<typeof parseWorkbook>>;
-      try{rows=await parseWorkbook(file.buffer);}catch{res.status(422).json({error:'Invalid XLSX: verify Main/Sub sheets, exact headers, player identities and numeric values; archive must be within limits'});return;}
+      try{rows=await parseWorkbook(file.buffer,file.originalname);}catch{res.status(422).json({error:'Invalid League export: verify Main/Sub sheets or CSV Battlefield column, exact headers, identities, numeric values and file limits'});return;}
       try{rows=resolveAnomalies(rows,context.decisions);}
       catch{res.status(422).json({error:'Review every unusual value before saving. Only the suggested correction or exclusion is allowed.'});return;}
       const opponent=rows.find(r=>r.guild!=='Aeternum')?.guild;
@@ -110,7 +112,7 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
       if(context.mode==='existing'&&!existing){notFound(res);return;}
       const expected=context.mode==='new'?context.opponentGuild:existing?.opponentGuild;
       if(opponent!==expected?.normalize('NFC')){res.status(422).json({error:'Workbook opponent does not match confirmed guild'});return;}
-      const originalName=basename(file.originalname.replaceAll('\\\\','/')).replace(/[\x00-\x1f\x7f]/g,'').slice(0,160)||'league.xlsx';
+      const originalName=basename(file.originalname.replaceAll('\\\\','/')).replace(/[\x00-\x1f\x7f]/g,'').replace(/\.(csv|xlsx)$/i,'').slice(0,155)+(isCsvName(file.originalname)?'.csv':'.xlsx');
       try{
         const result=await db.transaction(async tx=>{
           const match=existing??(context.mode==='new'?(await tx.insert(leagueMatches).values({

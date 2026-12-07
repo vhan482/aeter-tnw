@@ -1,3 +1,4 @@
+import {parseCsv,supportedExportName,isCsvName} from './native-csv';
 // Exact native roster export. Id is a source row identifier, not a character identity.
 export const memberHeaders=['Id','Player','Lv.','Class','Title','Gender','Position','Gear Score','Weekly','Weekly Contribution','Total Contribution'] as const;
 export type MemberExportRow={row:number;sourceId:number;player:string;level:number|null;job:string|null;title:string|null;gender:string|null;position:string|null;gearScore:number|null;weekly:number|null;weeklyContribution:number|null;totalContribution:number|null};
@@ -31,8 +32,14 @@ export function parseMemberRows(cells:unknown[][]):MemberExportRow[]{
   return out;
 }
 
+export function parseMemberCsv(bytes:Uint8Array):MemberExportRow[]{
+  const cells=parseCsv(bytes,MAX_MEMBER_ROWS+1,12);
+  for(let i=1;i<cells.length;i++)if(cells[i].some(v=>v!=='')&&cells[i].length!==cells[0].length)throw Error('Members CSV record '+(i+1)+': unexpected column count');
+  return parseMemberRows(cells);
+}
 export async function readMemberWorkbook(file:File){
-  if(!/\.xlsx$/i.test(file.name)||file.size===0||file.size>2*1024*1024)throw Error('Select an XLSX workbook up to 2 MiB');
+  if(!supportedExportName(file.name)||file.size===0||file.size>2*1024*1024)throw Error('Select a CSV or XLSX file up to 2 MiB');
+  if(isCsvName(file.name))return parseMemberCsv(new Uint8Array(await file.arrayBuffer()));
   const {default:ExcelJS}=await import('exceljs');
   const wb=new ExcelJS.Workbook();
   await wb.xlsx.load((await file.arrayBuffer()) as unknown as Parameters<typeof wb.xlsx.load>[0]);
