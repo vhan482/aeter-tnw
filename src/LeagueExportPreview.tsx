@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {readLeagueExport,lineup,exportHeaders,exportMetricLabel,type ExportRow,type ExportBattlefield} from './lib/league-export';
 import './league-export-preview.css';
 import { LeagueClassPerformance } from './LeagueClassPerformance';
@@ -23,6 +23,23 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
   const [saving,setSaving]=useState(false);
   const [rowPage,setRowPage]=useState(0);
   const [historyVersion,setHistoryVersion]=useState(0);
+  const settingsRef=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    function outside(event:PointerEvent){
+      const el=settingsRef.current;
+      if(el?.open&&event.target instanceof Node&&!el.contains(event.target))el.open=false;
+    }
+    function escape(event:KeyboardEvent){
+      const el=settingsRef.current;
+      if(event.key==='Escape'&&el?.open){
+        el.open=false;
+        el.querySelector('summary')?.focus();
+      }
+    }
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('keydown',escape);
+    return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
+  },[]);
   async function request<T>(path:string,init:RequestInit={}):Promise<T>{
     const response=await fetch(root+path,{credentials:'same-origin',cache:'no-store',...init});
     if(response.status===401)onExpired();
@@ -145,8 +162,8 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
     <div className="league-export-controls"><button type="button" disabled={offset===0||busy||saving} onClick={()=>setOffset(v=>Math.max(0,v-50))}>Previous</button><button type="button" disabled={!more||busy||saving} onClick={()=>setOffset(v=>v+50)}>Next</button><button type="button" disabled={busy||saving} onClick={()=>setHistoryVersion(v=>v+1)}>Refresh saved matches</button></div>
 
     </section>
-    {!!rows.length&&<>
-      <section className="league-analysis-toolbar" aria-label="Match analysis controls" key={saved?.id??fileName}>
+    {!!rows.length&&<div className="league-analysis-region" key={saved?.id??fileName}>
+      <section className="league-analysis-toolbar" aria-label="Match summary">
         <div className="league-analysis-heading">
           <div className="league-analysis-identity">
             <span className="roster-eyebrow">MATCH ANALYSIS</span>
@@ -158,31 +175,8 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
             <button type="button" disabled={saving||busy} onClick={()=>{if(source&&!window.confirm('Discard this unsaved workbook preview?'))return;setRows([]);setFileName('');setHidden([]);setSource(null);setSaved(null);setReviewed(false);}}>{saved?'Close analysis':'Discard preview'}</button>
           </div>
         </div>
-        <div className="league-analysis-navigation">
-          <div className="league-field-switch" role="group" aria-label="Battlefield">
-            {([['MAIN','Main'],['SUB','Sub'],['ALL','Combined']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={field===value} onClick={()=>setField(value)}>{label}</button>)}
-          </div>
-          <div className="league-analysis-quick-stats" aria-live="polite"><strong>Aeternum {result.totals[0]}</strong><span>·</span><strong>{opponent} {result.totals[1]}</strong><small>battlefield entries</small></div>
-        </div>
-        <div className="league-analysis-disclosures">
-          <details className="league-analysis-disclosure">
-            <summary>Display settings{hidden.length>0?' · '+hidden.length+' hidden':''}</summary>
-            <div className="league-export-controls">
-              <label>Values<select value={mode} onChange={e=>setMode(e.target.value as 'count'|'share')}><option value="count">Player count</option><option value="share">Share of guild entries</option></select></label>
-              <label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option value="difference">Largest difference</option><option value="own">Aeternum count</option><option value="other">Opponent count</option><option value="name">Alphabetical</option><option value="custom">Custom order</option></select></label>
-              <button type="button" aria-pressed={reverse} onClick={()=>setReverse(v=>!v)}>Swap sides</button>
-              <button type="button" onClick={()=>{setMode('count');setSort('difference');setHidden([]);setCustom([...allClasses]);setReverse(false);}}>Reset display</button>
-            </div>
-      <details><summary>Customize visible classes & order</summary>
-        <div className="league-export-controls"><button type="button" onClick={()=>setHidden([])}>Show all</button><button type="button" onClick={()=>setHidden(allClasses)}>Hide all</button></div>
-        {custom.map((job,i)=><div className="league-export-class" key={job}>
-          <label><input type="checkbox" checked={!hidden.includes(job)} onChange={e=>setHidden(old=>e.target.checked?old.filter(v=>v!==job):[...old,job])}/>{job}</label>
-          <button type="button" disabled={i===0} aria-label={'Move '+job+' up'} onClick={()=>move(job,-1)}>↑</button><button type="button" disabled={i===custom.length-1} aria-label={'Move '+job+' down'} onClick={()=>move(job,1)}>↓</button>
-        </div>)}
-      </details>
-            <p className="roster-note">Shares use all entries, not just visible classes.</p>
-          </details>
-          <details className="league-analysis-disclosure">
+        <div className="league-analysis-disclosures league-source-only">
+          <details className="league-analysis-disclosure league-source-details">
             <summary>Match details & source{saved?.notes?' · Comments':''}</summary>
             <p className="roster-note">Workbook: {fileName} · {saved?'Saved/shared':'Local preview only'}.</p>
             {saved&&<>
@@ -200,8 +194,39 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
             {!saved&&<p className="roster-note">Review source rows in the upload panel above before saving.</p>}
           </details>
         </div>
-        {field==='ALL'&&<p className="roster-note league-combined-note">Combined counts represent battlefield entries, not unique players.</p>}
       </section>
+      <div className="league-sticky-controls" aria-label="Battlefield and display filters">
+        <div className="league-sticky-main">
+        <div className="league-analysis-navigation">
+          <div className="league-field-switch" role="group" aria-label="Battlefield">
+            {([['MAIN','Main'],['SUB','Sub'],['ALL','Combined']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={field===value} onClick={()=>setField(value)}>{label}</button>)}
+          </div>
+          <div className="league-analysis-quick-stats" aria-live="polite"><strong>Aeternum {result.totals[0]}</strong><span>·</span><strong>{opponent} {result.totals[1]}</strong><small>battlefield entries</small></div>
+        </div>
+
+          <details className="league-analysis-disclosure league-sticky-settings" ref={settingsRef}>
+            <summary>Display settings{hidden.length>0?' · '+hidden.length+' hidden':''}</summary>
+            <div className="league-sticky-settings-body">
+            <div className="league-export-controls">
+              <label>Values<select value={mode} onChange={e=>setMode(e.target.value as 'count'|'share')}><option value="count">Player count</option><option value="share">Share of guild entries</option></select></label>
+              <label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option value="difference">Largest difference</option><option value="own">Aeternum count</option><option value="other">Opponent count</option><option value="name">Alphabetical</option><option value="custom">Custom order</option></select></label>
+              <button type="button" aria-pressed={reverse} onClick={()=>setReverse(v=>!v)}>Swap sides</button>
+              <button type="button" onClick={()=>{setMode('count');setSort('difference');setHidden([]);setCustom([...allClasses]);setReverse(false);}}>Reset display</button>
+            </div>
+      <details><summary>Customize visible classes & order</summary>
+        <div className="league-export-controls"><button type="button" onClick={()=>setHidden([])}>Show all</button><button type="button" onClick={()=>setHidden(allClasses)}>Hide all</button></div>
+        {custom.map((job,i)=><div className="league-export-class" key={job}>
+          <label><input type="checkbox" checked={!hidden.includes(job)} onChange={e=>setHidden(old=>e.target.checked?old.filter(v=>v!==job):[...old,job])}/>{job}</label>
+          <button type="button" disabled={i===0} aria-label={'Move '+job+' up'} onClick={()=>move(job,-1)}>↑</button><button type="button" disabled={i===custom.length-1} aria-label={'Move '+job+' down'} onClick={()=>move(job,1)}>↓</button>
+        </div>)}
+      </details>
+            <p className="roster-note">Shares use all entries, not just visible classes.</p>
+            <button type="button" onClick={()=>{if(settingsRef.current){settingsRef.current.open=false;settingsRef.current.querySelector('summary')?.focus();}}}>Done</button>
+          </div>
+          </details>
+        </div>
+        {field==='ALL'&&<small className="league-sticky-combined">Combined counts are battlefield entries, not unique players.</small>}
+      </div>
       <h3 className="league-lineup-title">Class lineup comparison</h3>
       <div className="league-export-grid league-export-heading"><strong>{reverse?opponent:'Aeternum'} · {result.totals[reverse?1:0]}</strong><strong>Class</strong><strong>{reverse?'Aeternum':opponent} · {result.totals[reverse?0:1]}</strong></div>
       {classes.map(r=>{
@@ -215,6 +240,6 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
       {!classes.length&&<p>No visible classes in this battlefield.</p>}
       <LeagueClassPerformance rows={rows} field={field} opponent={opponent} visible={allClasses.filter(job=>!hidden.includes(job))} order={classes.map(r=>r.job)} reverse={reverse}/>
       <LeaguePlayerReview key={(saved?.id??fileName)+':'+field} rows={rows} field={field} opponent={opponent}/>
-    </>}
+    </div>}
   </section>;
 }
