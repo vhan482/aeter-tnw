@@ -162,16 +162,16 @@
 /* Dark guild theme: quick, restrained feedback without moving table layout. */
 .league-export-preview :is(button,summary,a.league-source-download,select,input:not([type=checkbox]),textarea,.league-compact-tag,.league-match-result){transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease}
 @media(hover:hover) and (pointer:fine){
- .league-export-preview button:not(:disabled):hover,.league-export-preview a.league-source-download:hover{border-color:#c5a875;box-shadow:0 2px 10px #c5a87519;color:#f3dfb9}
- .league-export-preview .league-field-switch button[aria-pressed=true]:hover,.league-export-preview .roster-primary:not(:disabled):hover{background:#e1c58e;color:#14202b}
- .league-export-preview .league-matches button:not(:disabled):hover,.league-export-preview .league-compact-tag:hover{transform:translateY(-2px);border-color:#c5a875;box-shadow:0 4px 10px #070c1450}
+ 
+ 
+ .league-export-preview .league-compact-tag:hover{transform:translateY(-2px);border-color:#c5a875;box-shadow:0 4px 10px #070c1450}
  .league-export-preview details>summary:hover{color:#e7c991}
  .league-export-preview :is(select,input:not([type=checkbox]),textarea):not(:disabled):hover{border-color:#8096ad}
  .league-player-table>table>tbody>tr:not(.league-player-detail-row):hover>td{background:#21334a}
  .league-export-grid:not(.league-export-heading):hover .league-export-track{box-shadow:0 0 0 1px #c5a87580}
  .league-export-grid:not(.league-export-heading):hover .league-export-job strong{color:#efd5a3}
 }
-.league-export-preview button:not(:disabled):active{transform:translateY(1px)}
+
 .league-export-track{transition:box-shadow .16s ease}
 .league-export-track>div{transition:width .22s ease}
 @media(max-width:650px){

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import './roster-workspace.css';
+import './workspace-buttons.css';
 import { MirrorWorldView } from './MirrorWorldWorkspace';
 import {RegistrySnapshotSync,type RegistrySyncPlan} from './RegistrySnapshotSync';
 import {knownGearScore} from './lib/member-export';

@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 8 — flat action styling
+
+D-V2-19: Use shared flat, restrained dark workspace button styles, gold primary action, underline tabs, muted secondary controls, visible focus and explicit selected states. Limit change to authenticated workspace, no workflow/data changes; retain login styling and existing layout.
+
+
 ## December 8 — deferred officer modules
 
 D-V2-17: Hide Attendance and Member Action Center from active navigation until the user defines their workflows. Retain implementation, backend and data for later reactivation. This is UI deferral, not API authorization changes or deletion.

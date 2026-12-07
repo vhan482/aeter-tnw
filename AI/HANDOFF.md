@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — flat workspace buttons
+
+PR27–29 deployed at 14c0aae, production build/health/readiness/origin verified and main CI passed. User requests flatter buttons. Shared scoped workspace CSS normalizes primary/secondary controls, sidebar, underline Members tabs, file selector, League segments and whale state; removes legacy League button lift/glow. Preserve handlers and disabled semantics, explicit focus indication, reduced motion and responsive hit areas. No API, schema or dependency changes. Visual/browser acceptance and CI pending.
+
+
 ## December 8 — defer Attendance and Member Action Center
 
 PR27 merged at ab2bdb4; production deployment not yet verified. User requests temporarily hiding Attendance and Member Action Center until plans are defined. Remove their active navigation entries and render branches only; retain Phase3Workspace, API endpoints, permissions, database tables and stored data. Member Registry remains first/default, Guild Dossier second; Mirror World and Guild League unchanged. Frontend-only; CI and browser acceptance pending.

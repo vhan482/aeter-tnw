@@ -1,0 +1,162 @@
+/* Flat, shared controls for authenticated guild workspaces.
+   Scope deliberately excludes the legacy prototype and login page. */
+.roster-shell{
+  --action-text:#d9e5f3;
+  --action-border:#40536a;
+  --action-surface:#172438;
+  --action-hover:#26374b;
+  --action-gold:#c9ad7d;
+  --action-gold-hover:#e1c58e;
+  --action-focus:#9acbed;
+}
+.roster-shell button,
+.roster-shell .league-source-download,
+.roster-shell input[type=file]::file-selector-button{
+  font-family:inherit;
+  font-size:12px;
+  font-weight:600;
+  line-height:1.35;
+  border-radius:5px;
+  box-shadow:none;
+  background-image:none;
+  transition:background-color .15s ease,border-color .15s ease,color .15s ease;
+}
+.roster-shell .roster-main button,
+.roster-shell .roster-side-foot button,
+.roster-shell .league-source-download,
+.roster-shell input[type=file]::file-selector-button{
+  background:var(--action-surface);
+  border:1px solid var(--action-border);
+  color:var(--action-text);
+  padding:8px 12px;
+  min-height:34px;
+  cursor:pointer;
+}
+.roster-shell input[type=file]::file-selector-button{margin-inline-end:10px}
+.roster-shell .roster-main button:not(:disabled):hover,
+.roster-shell .roster-side-foot button:not(:disabled):hover,
+.roster-shell .league-source-download:hover,
+.roster-shell input[type=file]:not(:disabled)::file-selector-button:hover{
+  background:var(--action-hover);
+  border-color:#75879e;
+  color:#f0f5fb;
+  box-shadow:none;
+  transform:none;
+}
+.roster-shell .roster-main button.roster-primary{
+  background:var(--action-gold);
+  border-color:var(--action-gold);
+  color:#14202b;
+  font-weight:700;
+}
+.roster-shell .roster-main button.roster-primary:not(:disabled):hover{
+  background:var(--action-gold-hover);
+  border-color:var(--action-gold-hover);
+  color:#14202b;
+}
+.roster-shell .roster-main button[aria-pressed=true],
+.roster-shell .roster-main button.league-selected,
+.roster-shell .roster-main button.mirror-active{
+  background:#26384b;
+  border-color:var(--action-gold);
+  color:#f0dfbd;
+}
+.roster-shell .roster-main button[aria-pressed=true]:not(:disabled):hover,
+.roster-shell .roster-main button.league-selected:not(:disabled):hover,
+.roster-shell .roster-main button.mirror-active:not(:disabled):hover{
+  background:#30445a;
+  border-color:var(--action-gold);
+  color:#f0dfbd;
+}
+/* Sidebar navigation is not a primary action. No native button chrome. */
+.roster-shell .roster-sidebar button:is(.roster-nav-active,.roster-nav-muted){
+  border:1px solid transparent;
+  border-left:3px solid transparent;
+  border-radius:5px;
+  background:transparent;
+  color:#9db0c7;
+  font-size:13px;
+  text-align:left;
+  min-height:42px;
+  box-shadow:none;
+}
+.roster-shell .roster-sidebar button.roster-nav-active{
+  color:#f0dfbd;
+  background:#223247;
+  border-left-color:var(--action-gold);
+  font-weight:700;
+}
+.roster-shell .roster-sidebar button:is(.roster-nav-active,.roster-nav-muted):not(:disabled):hover{
+  color:#f0dfbd;background:#26384b;
+}
+/* Members tabs are a flat underline navigation, not two competing CTAs. */
+.roster-shell .roster-member-views{
+  gap:4px;
+  border-bottom:1px solid #34455b;
+  margin-bottom:20px;
+}
+.roster-shell .roster-main .roster-member-views button{
+  background:transparent;
+  border:0;
+  border-bottom:2px solid transparent;
+  border-radius:0;
+  color:#a9bbd0;
+  padding:10px 15px;
+  min-height:42px;
+  margin-bottom:-1px;
+}
+.roster-shell .roster-main .roster-member-views button[aria-pressed=true]{
+  background:transparent;
+  border-bottom-color:var(--action-gold);
+  color:#f0dfbd;
+}
+.roster-shell .roster-main .roster-member-views button:not(:disabled):hover{
+  background:#19283a;
+  border-color:transparent;
+  color:#f0dfbd;
+}
+.roster-shell .roster-main .roster-member-views button[aria-pressed=true]:not(:disabled):hover{
+  border-bottom-color:var(--action-gold);
+}
+/* Compact battlefield segments and whale state retain semantic accents. */
+.roster-shell .roster-main .league-field-switch{border-radius:6px;gap:3px;padding:3px}
+.roster-shell .roster-main .league-field-switch button{
+  background:transparent;border-color:transparent;padding:7px 10px;min-height:32px;
+}
+.roster-shell .roster-main .league-field-switch button[aria-pressed=true]{
+  background:#26384b;color:#f0dfbd;border-color:var(--action-gold);
+}
+.roster-shell .roster-main .league-player-table button.league-whale-toggle{
+  font-size:11px;min-height:28px;padding:4px 7px;
+}
+.roster-shell .roster-main .league-player-table button.league-whale-toggle[aria-pressed=true],
+.roster-shell .roster-main .league-player-table button.league-whale-toggle[aria-pressed=true]:not(:disabled):hover{
+  background:#203d50;color:#b8e3f7;border-color:#6195b0;
+}
+/* Keep alert dismiss links visually secondary. */
+.roster-shell .roster-main :is(.roster-error,.roster-success) button{
+  border:0;background:transparent;color:inherit;text-decoration:underline;padding:4px 6px;min-height:28px;
+}
+.roster-shell .roster-main :is(.roster-error,.roster-success) button:not(:disabled):hover{
+  background:transparent;color:inherit;text-decoration:underline;
+}
+.roster-shell :is(button,.league-source-download,summary):focus-visible,
+.roster-shell input[type=file]:focus-visible{
+  outline:2px solid var(--action-focus);
+  outline-offset:3px;
+}
+.roster-shell button:disabled,.roster-shell input[type=file]:disabled::file-selector-button{
+  opacity:.48;
+  cursor:not-allowed;
+  box-shadow:none;
+  transform:none;
+}
+@media(max-width:740px){
+  .roster-shell .roster-main button:not(.league-whale-toggle),
+  .roster-shell .roster-side-foot button,
+  .roster-shell .league-source-download{min-height:40px}
+  .roster-shell .roster-main .roster-member-views button{padding:10px 12px}
+}
+@media(prefers-reduced-motion:reduce){
+  .roster-shell button,.roster-shell .league-source-download,.roster-shell input[type=file]::file-selector-button{transition:none}
+}
