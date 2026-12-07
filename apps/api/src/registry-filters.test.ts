@@ -13,3 +13,10 @@ test('Registry filters use observed class/rank, assigned role, membership and kn
  assert.deepEqual(f({snapshotOnly:true,search:'GAM'}),['c']);assert.deepEqual(f({sort:'gr-asc'}),['a','b','c']);
  assert.deepEqual(f({sort:'gr-desc'}),['a','b','c']);assert.deepEqual(registryOptions(members,observations,'job'),[filterKey('Creator')]);
 });
+
+test('Registry whale designation uses exact normalized name and keeps unmarked distinct from marked',()=>{
+ const members=[{id:'a',characterName:'A',jobClass:null,guildRole:null,combatRole:null,memberStatus:'ACTIVE'},{id:'b',characterName:'B',jobClass:null,guildRole:null,combatRole:null,memberStatus:'ACTIVE'}];
+ const marked=new Set(['A']);
+ assert.deepEqual(filterRegistry(members,new Map(),{...emptyRegistryFilters,whale:'marked'},marked).map(m=>m.id),['a']);
+ assert.deepEqual(filterRegistry(members,new Map(),{...emptyRegistryFilters,whale:'unmarked'},marked).map(m=>m.id),['b']);
+});

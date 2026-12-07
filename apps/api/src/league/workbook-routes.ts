@@ -39,6 +39,27 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
   }));
   // Read-only profile history. Match exact current canonical name and own guild only.
   // Limit matching workbooks, not unrelated uploads; never transfer raw files.
+  // Registry tag writes derive identity from the saved canonical member, never a client name.
+  app.get(base+'/registry-whales',wrap(async(_req,res)=>{
+    const tags=await db.select({guild:leagueWhaleTags.guild,player:leagueWhaleTags.player}).from(leagueWhaleTags)
+      .where(and(eq(leagueWhaleTags.guild,'Aeternum'),eq(leagueWhaleTags.marked,true)));
+    res.json({tags});
+  }));
+  app.patch(base+'/registry-whales/:memberId',guards.csrf,wrap(async(req,res)=>{
+    const id=uuid.safeParse(req.params.memberId),body=z.object({marked:z.boolean()}).strict().safeParse(req.body);
+    if(!id.success||!body.success){invalid(res);return;}
+    const result=await db.transaction(async tx=>{
+      const [member]=await tx.select({name:members.characterName}).from(members).where(eq(members.id,id.data)).for('update').limit(1);
+      if(!member)return null;
+      const player=member.name.trim().normalize('NFC'),guild='Aeternum';
+      const change={marked:body.data.marked,updatedBy:actor(res).id,updatedAt:new Date()};
+      await tx.insert(leagueWhaleTags).values({guild,player,...change})
+        .onConflictDoUpdate({target:[leagueWhaleTags.guild,leagueWhaleTags.player],set:change});
+      return {guild,player,marked:change.marked};
+    });
+    if(!result){notFound(res);return;}
+    res.json(result);
+  }));
   app.get(base+'/member-performance/:memberId',wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.memberId);if(!id.success){invalid(res);return;}
     const [member]=await db.select({name:members.characterName}).from(members).where(eq(members.id,id.data)).limit(1);

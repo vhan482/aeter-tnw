@@ -156,6 +156,21 @@ test('League: authenticated Main/Sub capture, identity merge, audited correction
     assert.deepEqual((await leader.get(root+'/workbooks/'+savedId).expect(200)).body.workbook.rows,parsedWorkbook);
 
     const [performanceMember]=await db.insert(members).values({characterName:'試験?',jobClass:'Scholar'}).returning();
+    const registryWhales=root+'/registry-whales',registryTag=registryWhales+'/'+performanceMember.id;
+    await request(app).get(registryWhales).expect(401);
+    await request(app).patch(registryTag).send({marked:true}).expect(401);
+    await clerk.patch(registryTag).send({marked:true}).expect(403);
+    await clerk.patch(registryTag).set('Origin',origin).send({marked:true,player:'Forged'}).expect(400);
+    await clerk.patch(registryTag).set('Origin',origin).send({marked:true}).expect(200);
+    assert.deepEqual((await leader.get(registryWhales).expect(200)).body.tags,[{guild:'Aeternum',player:'試験?'}]);
+    assert.deepEqual((await leader.get(whales).expect(200)).body.tags,[{guild:'Aeternum',player:'試験?'}]);
+    assert.deepEqual((await leader.get(crossMatch).expect(200)).body.tags,[{guild:'Aeternum',player:'試験?'}]);
+    await clerk.patch(registryTag).set('Origin',origin).send({marked:false}).expect(200);
+    assert.deepEqual((await leader.get(registryWhales).expect(200)).body.tags,[]);
+    const preMatchTag=registryWhales+'/'+memberA.id;
+    await leader.patch(preMatchTag).set('Origin',origin).send({marked:true}).expect(200);
+    assert.deepEqual((await leader.get(registryWhales).expect(200)).body.tags,[{guild:'Aeternum',player:memberA.characterName}]);
+    await leader.patch(preMatchTag).set('Origin',origin).send({marked:false}).expect(200);
     const profileEndpoint=root+'/member-performance/'+performanceMember.id;
     await request(app).get(profileEndpoint).expect(401);
     const performance=(await leader.get(profileEndpoint).expect(200)).body;
