@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import {inflateRawSync} from 'node:zlib';
-// Native scoreboard preview only. Never saves records or resolves identities.
+// Native scoreboard validation; parsing does not resolve internal identities.
 export const exportHeaders=['Guild','Player','Job','Kill','Assist','Player Damage','Building Damage','Heal','Endure','Deaths','Revive','Monster','Flag Repair','Boss Kill','Boss Damage'] as const;
 export type ExportMetric=typeof exportHeaders[number] extends infer T ? Exclude<T,'Guild'|'Player'|'Job'> : never;
 export type ExportBattlefield='MAIN'|'SUB';
@@ -52,6 +52,15 @@ export function checkWorkbookZip(data:Buffer){
   if(e<0)bad();
   const count=data.readUInt16LE(e+10),start=data.readUInt32LE(e+16),size=data.readUInt32LE(e+12);
   if(data.readUInt16LE(e+4)||data.readUInt16LE(e+6)||data.readUInt16LE(e+8)!==count||!count||count>128||start+size!==e)bad();
+  const checkExtra=(from:number,length:number)=>{
+    const end=from+length;
+    while(from<end){
+      if(from+4>end)bad();
+      const type=data.readUInt16LE(from),n=data.readUInt16LE(from+2);
+      if(type===0x0001||type===0x7075||from+4+n>end)bad();
+      from+=4+n;
+    }
+  };
   let p=start,expanded=0;
   const names=new Set<string>(),ranges:[number,number][]=[];
   for(let i=0;i<count;i++){
@@ -62,9 +71,11 @@ export function checkWorkbookZip(data:Buffer){
     const rawName=data.subarray(p+46,p+46+nl),name=rawName.toString('utf8');
     if(!/^[A-Za-z0-9_./\[\]-]+$/.test(name)||name.startsWith('/')||name.split('/').includes('..')||names.has(name))bad();
     names.add(name);
+    checkExtra(p+46+nl,xl);
     if(data.readUInt32LE(offset)!==0x04034b50||data.readUInt16LE(offset+6)!==flags||data.readUInt16LE(offset+8)!==method)bad();
     const ln=data.readUInt16LE(offset+26),lx=data.readUInt16LE(offset+28),begin=offset+30+ln+lx,finish=begin+compressed;
     if(ln!==nl||begin>start||finish>start||!data.subarray(offset+30,offset+30+ln).equals(rawName))bad();
+    checkExtra(offset+30+ln,lx);
     if(!(flags&8)&&(data.readUInt32LE(offset+18)!==compressed||data.readUInt32LE(offset+22)!==plain))bad();
     if(ranges.some(([a,b])=>offset<b&&finish>a))bad();
     ranges.push([offset,finish]);
