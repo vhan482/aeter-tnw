@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — unusual game values review
+
+User approved plain-language handling of negative game export metrics, potentially signed 32-bit overflow. Browser/server detect safe negative integers; default exclude, offer optional estimated unsigned recovery for damage/healing counters within signed int32 range only. Officer must confirm all decisions; server re-parses source and validates exact decision keys, recalculates replacement, stores raw/suggestion/action per row inside existing JSONB plus existing uploader/time. Original bytes unchanged; excluded values null, estimates marked in reviewer and source records. Non-integer/formula/unsafe/schema errors remain strict. Max 200 anomalies per workbook. No migration; backend restart required. CI and live acceptance pending.
+
+
 ## December 8 — sticky League filters and interaction polish
 
 User screenshot confirms PR 19 compact match header visible in production. New frontend-only increment moves the single shared battlefield/display control surface into a sticky row bounded by the analysis region; source and identity stay in normal flow. Display settings use a bounded popover, outside click/Escape/Done dismissal. Responsive wrap and short-height fallback; hover accents/lifts only on pointer devices and reduced-motion opt-out. Existing analytics and state unchanged; CI and viewport/scroll acceptance pending.

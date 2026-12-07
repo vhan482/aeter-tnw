@@ -4,7 +4,42 @@ import {inflateRawSync} from 'node:zlib';
 export const exportHeaders=['Guild','Player','Job','Kill','Assist','Player Damage','Building Damage','Heal','Endure','Deaths','Revive','Monster','Flag Repair','Boss Kill','Boss Damage'] as const;
 export type ExportMetric=typeof exportHeaders[number] extends infer T ? Exclude<T,'Guild'|'Player'|'Job'> : never;
 export type ExportBattlefield='MAIN'|'SUB';
-export type ExportRow={field:ExportBattlefield;guild:string;player:string;job:string;row:number;metrics:Record<string,number|null>};
+export type ExportRow={field:ExportBattlefield;guild:string;player:string;job:string;row:number;metrics:Record<string,number|null>;anomalies?:MetricAnomaly[]};
+
+export type AnomalyAction='exclude'|'recover';
+export type MetricAnomaly={metric:ExportMetric;raw:number;suggested:number|null;action:AnomalyAction};
+export const MAX_ANOMALIES=200;
+const damageMetrics:readonly ExportMetric[]=['Player Damage','Building Damage','Boss Damage','Heal','Endure'];
+export function anomalyKey(row:ExportRow,metric:ExportMetric){return row.field+':'+row.row+':'+metric;}
+export function workbookAnomalies(rows:ExportRow[]){
+  return rows.flatMap(row=>(row.anomalies??[]).map(anomaly=>({row,anomaly,key:anomalyKey(row,anomaly.metric)})));
+}
+/** Only safe negative integers are reviewable. Recovery is hypothetical, never automatic. */
+function negativeAnomaly(value:unknown,metric:ExportMetric):MetricAnomaly|null{
+  const n=typeof value==='string'&&/^-\d+$/.test(value)?Number(value):value;
+  if(typeof n!=='number'||!Number.isSafeInteger(n)||n>=0)return null;
+  return {metric,raw:n,suggested:damageMetrics.includes(metric)&&n>=-2147483648?n+4294967296:null,action:'exclude'};
+}
+/** Recalculate only from the parsed source, never from a client-supplied replacement value. */
+export function resolveAnomalies(rows:ExportRow[],choices:Record<string,AnomalyAction>):ExportRow[]{
+  const items=workbookAnomalies(rows);
+  if(items.length>MAX_ANOMALIES||Object.keys(choices).length!==items.length)throw new Error('Review all unusual values before saving');
+  for(const {anomaly,key} of items){
+    const choice=Object.prototype.hasOwnProperty.call(choices,key)?choices[key]:undefined;
+    if(choice!=='exclude'&&(choice!=='recover'||anomaly.suggested===null))throw new Error('Invalid review decision for '+key);
+  }
+  return rows.map(row=>{
+    if(!row.anomalies?.length)return row;
+    const metrics={...row.metrics};
+    const anomalies=row.anomalies.map(a=>{
+      const action=choices[anomalyKey(row,a.metric)];
+      metrics[a.metric]=action==='recover'?a.suggested:null;
+      return {...a,action};
+    });
+    return {...row,metrics,anomalies};
+  });
+}
+
 const MAX_ROWS=1000;
 function textCell(value:unknown,label:string):string{
   if(typeof value!=='string'||!value.trim()||value.length>128)throw new Error(label+': expected a nonempty text value');
@@ -16,7 +51,7 @@ function metricCell(value:unknown,label:string):number|null{
   if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0)throw new Error(label+': expected a nonnegative safe integer or blank');
   return value;
 }
-export function parseExportRows(field:ExportBattlefield,rows:unknown[][]):ExportRow[]{
+export function parseExportRows(field:ExportBattlefield,rows:unknown[][],reviewNegatives=false):ExportRow[]{
   if(rows.length>MAX_ROWS+1)throw new Error(field+': too many rows');
   const header=rows[0]??[];
   if(header.length!==exportHeaders.length||exportHeaders.some((h,i)=>header[i]!==h))
@@ -29,8 +64,14 @@ export function parseExportRows(field:ExportBattlefield,rows:unknown[][]):Export
     const guild=textCell(cells[0],label+' Guild'),player=textCell(cells[1],label+' Player'),job=textCell(cells[2],label+' Job');
     const key=JSON.stringify([guild,player]);if(seen.has(key))throw new Error(label+': duplicate guild/player');seen.add(key);
     const metrics:Record<string,number|null>={};
-    for(let j=3;j<15;j++)metrics[exportHeaders[j]]=metricCell(cells[j],label+' '+exportHeaders[j]);
-    result.push({field,guild,player,job,row:i+1,metrics});
+    const anomalies:MetricAnomaly[]=[];
+    for(let j=3;j<15;j++){
+      const metric=exportHeaders[j] as ExportMetric;
+      const anomaly=reviewNegatives?negativeAnomaly(cells[j],metric):null;
+      if(anomaly){anomalies.push(anomaly);metrics[metric]=null;}
+      else metrics[metric]=metricCell(cells[j],label+' '+metric);
+    }
+    result.push({field,guild,player,job,row:i+1,metrics,...(anomalies.length?{anomalies}:{})});
   }
   if(!result.length)throw new Error(field+': no player rows');
   return result;
@@ -98,8 +139,9 @@ export async function parseWorkbook(data:Buffer):Promise<ExportRow[]>{
     if(!sheet||sheet.rowCount>MAX_ROWS+1||sheet.columnCount>15)throw new Error(name+': missing worksheet or unsupported dimensions');
     const rows:unknown[][]=[];
     for(let i=1;i<=sheet.rowCount;i++)rows.push(Array.from({length:15},(_,j)=>sheet.getRow(i).getCell(j+1).value));
-    result.push(...parseExportRows(field,rows));
+    result.push(...parseExportRows(field,rows,true));
   }
+  if(workbookAnomalies(result).length>MAX_ANOMALIES)throw new Error('Too many unusual values; check the original export');
   const guilds=new Set(result.map(r=>r.guild));
   if(guilds.size!==2||!guilds.has('Aeternum'))throw new Error('Expected Aeternum and exactly one opponent guild');
   for(const field of ['MAIN','SUB'] as const)if(new Set(result.filter(r=>r.field===field).map(r=>r.guild)).size!==2)throw new Error(field+': both guilds must be present');

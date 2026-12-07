@@ -59,12 +59,12 @@ test('League: authenticated Main/Sub capture, identity merge, audited correction
     const matchId=created.body.match.id as string;
 
     // Native XLSX snapshots are shared and retain exact source bytes.
-    async function fixture(opponent:string,damage=9_500_000_000){
+    async function fixture(opponent:string,damage=9_500_000_000,boss=0){
       const workbook=new ExcelJS.Workbook();
       for(const field of ['Main','Sub']){
         const sheet=workbook.addWorksheet(field);
         sheet.addRow([...exportHeaders]);
-        sheet.addRow(['Aeternum','試験?','Scholar',0,null,damage,0,0,0,0,0,0,0,0,0]);
+        sheet.addRow(['Aeternum','試験?','Scholar',0,null,damage,0,0,0,0,0,0,0,0,boss]);
         sheet.addRow([opponent,'Synthetic rival','Creator',1,2,0,0,0,0,0,0,0,0,0,0]);
       }
       return Buffer.from(await workbook.xlsx.writeBuffer());
@@ -122,6 +122,22 @@ test('League: authenticated Main/Sub capture, identity merge, audited correction
       .field('context',JSON.stringify(intakeContext)).attach('workbook',intakeFile,'sample.xlsx').expect(409);
     assert.equal((await leader.get(root+'/matches').expect(200)).body.matches.length,beforeCount+1);
 
+
+    const unusualFile=await fixture('Synthetic Overflow Rival',9500000000,-2100000000);
+    const unusualContext={...intakeContext,opponentGuild:'Synthetic Overflow Rival'};
+    const beforeUnusual=(await leader.get(root+'/matches').expect(200)).body.matches.length;
+    await clerk.post(intakeEndpoint).set('Origin',origin).field('reviewed','true')
+      .field('context',JSON.stringify(unusualContext)).attach('workbook',unusualFile,'sample.xlsx').expect(422);
+    assert.equal((await leader.get(root+'/matches').expect(200)).body.matches.length,beforeUnusual);
+    const reviewedUnusual=await clerk.post(intakeEndpoint).set('Origin',origin).field('reviewed','true')
+      .field('context',JSON.stringify({...unusualContext,decisions:{'MAIN:2:Boss Damage':'recover','SUB:2:Boss Damage':'exclude'}}))
+      .attach('workbook',unusualFile,'sample.xlsx').expect(201);
+    const unusualRecord=(await leader.get(root+'/workbooks/'+reviewedUnusual.body.workbook.id).expect(200)).body.workbook;
+    assert.equal(unusualRecord.rows[0].metrics['Boss Damage'],2194967296);
+    assert.equal(unusualRecord.rows[0].anomalies[0].raw,-2100000000);
+    assert.equal(unusualRecord.rows[0].anomalies[0].action,'recover');
+    assert.equal(unusualRecord.rows[2].metrics['Boss Damage'],null);
+    assert.equal(unusualRecord.rows[2].anomalies[0].action,'exclude');
 
     const endpoint=root+'/matches/'+matchId+'/tab-results';
     const dps=(memberId:string,rank:number)=>({

@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 8 — reviewed negative source values
+
+D-V2-09: User approves explicit plain-language anomaly review. Negative safe integers can be excluded (null) or, for damage/healing counters in signed int32 range, accepted as a possible unsigned interpretation (raw + 2^32). Game counter implementation and number of wraps unverified. Counts never recovered. No automatic correction; raw, suggestion and decision preserved in immutable source rows. No post-save editing in this increment.
+
+
 ## December 8 — Guild League workbook-only UI
 
 D-V2-08: Retire League screenshot/manual entry interface in favor of native XLSX; retain historical tables and existing API compatibility. Other modules' OCR unaffected. Low contribution flags are opt-in, one explicitly selected class and independent review metric, not inferred role or universal DPS ranking. Default normal browsing has no flags; select relevant metrics per class/assignment.
