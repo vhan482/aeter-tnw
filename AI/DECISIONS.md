@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 8 — deferred officer modules
+
+D-V2-17: Hide Attendance and Member Action Center from active navigation until the user defines their workflows. Retain implementation, backend and data for later reactivation. This is UI deferral, not API authorization changes or deletion.
+
+
 ## December 8 — registry-first Members workspace
 
 D-V2-16 supersedes the default view portion of D-V2-14: Member Registry first and default; Guild Dossier second for uploads and historical growth. Existing tab behavior and data contracts otherwise unchanged.
