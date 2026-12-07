@@ -160,3 +160,10 @@
 @media(prefers-reduced-motion:reduce){
   .roster-shell button,.roster-shell .league-source-download,.roster-shell input[type=file]::file-selector-button{transition:none}
 }
+
+/* Dense registry filters with a wrapping layout and separate result count. */
+.registry-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:9px;margin-bottom:12px}
+.registry-filter-search{grid-column:1/-1}
+.registry-filters .roster-field :is(input,select){padding:8px;border-radius:5px;min-height:36px}
+.registry-filter-summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0;color:#9bb0ca;font-size:12px}
+@media(max-width:740px){.registry-filters{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}}

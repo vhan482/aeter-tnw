@@ -4,6 +4,7 @@ import './workspace-buttons.css';
 import { MirrorWorldView } from './MirrorWorldWorkspace';
 import {RegistrySnapshotSync,type RegistrySyncPlan} from './RegistrySnapshotSync';
 import {knownGearScore} from './lib/member-export';
+import {emptyRegistryFilters,filterRegistry,registryOptions,unknownFilter,type RegistryFilters} from './lib/registry-filters';
 import {MemberGrowthView} from './MemberGrowthWorkspace';
 import { GuildLeagueView } from './GuildLeagueWorkspace';
 
@@ -80,7 +81,9 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
   const [total,setTotal]=useState(0);
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const [snapshots,setSnapshots]=useState<Snapshot[]>([]);
-  const [search,setSearch]=useState('');
+  const [filters,setFilters]=useState<RegistryFilters>({...emptyRegistryFilters});
+  const [registryPage,setRegistryPage]=useState(0);
+  function changeFilter<K extends keyof RegistryFilters>(key:K,value:RegistryFilters[K]){setFilters(old=>({...old,[key]:value}));setRegistryPage(0);}
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
@@ -99,21 +102,38 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
   const [approval,setApproval]=useState(false);
   const [syncPlan,setSyncPlan]=useState<RegistrySyncPlan|null>(null);
   const [syncRefresh,setSyncRefresh]=useState(0);
-  const [snapshotOnly,setSnapshotOnly]=useState(false);
   const observations=useMemo(()=>new Map((syncPlan?.entries??[]).filter(r=>r.state==='matched'&&r.memberId).map(r=>[r.memberId!,r.row])),[syncPlan]);
   const selected=members.find(m=>m.id===selectedId)||null;
-  const filtered=useMemo(()=>members.filter(m=>(!snapshotOnly||observations.has(m.id))&&m.characterName.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())),[members,search,snapshotOnly,observations]);
+  const filtered=useMemo(()=>filterRegistry(members,observations,filters),[members,observations,filters]);
+  const filterOptions=useMemo(()=>({job:registryOptions(members,observations,'job'),role:registryOptions(members,observations,'role'),position:registryOptions(members,observations,'position')}),[members,observations]);
+  const page=Math.min(registryPage,Math.max(0,Math.ceil(filtered.length/25)-1));
+  const shown=filtered.slice(page*25,(page+1)*25);
+  const filtering=Object.keys(emptyRegistryFilters).some(k=>filters[k as keyof RegistryFilters]!==emptyRegistryFilters[k as keyof RegistryFilters]);
   const active=members.filter(m=>m.memberStatus==='ACTIVE').length;
 
+  // Registry filters cover the entire loaded roster, not merely its first API page.
+  async function fetchRegistry(){
+    const first=await call<{members:Member[];total:number}>('/api/management/members?limit=250',{},onExpired);
+    const all=[...first.members],seen=new Set(all.map(m=>m.id));
+    let offset=250,total=first.total;
+    while(offset<total&&offset<=10000){
+      const next=await call<{members:Member[];total:number}>('/api/management/members?limit=250&offset='+offset,{},onExpired);
+      for(const m of next.members)if(!seen.has(m.id)){seen.add(m.id);all.push(m);}
+      total=next.total;
+      if(next.members.length<250)break;
+      offset+=250;
+    }
+    return {members:all,total};
+  }
   async function loadMembers(keepSelected=true) {
-    const data=await call<{members:Member[];total:number}>('/api/management/members?limit=250',{},onExpired);
+    const data=await fetchRegistry();
     setMembers(data.members);setTotal(data.total);setSyncRefresh(v=>v+1);
     if(!keepSelected)setSelectedId(null);
     else setSelectedId(old=>old && data.members.some(m=>m.id===old)?old:null);
   }
   useEffect(()=>{
     let mounted=true;
-    void call<{members:Member[];total:number}>('/api/management/members?limit=250',{},onExpired)
+    void fetchRegistry()
       .then(data=>{if(mounted){setMembers(data.members);setTotal(data.total);}})
       .catch(e=>{if(mounted)setError(e instanceof Error?e.message:'Could not load guild roster');})
       .finally(()=>{if(mounted)setLoading(false);});
@@ -248,13 +268,19 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
       <div className="roster-layout">
         <section className="roster-card roster-registry">
           <div className="roster-card-title"><div><h2>Guild roster</h2><p>Names are matched by stable member ID, never list position.</p></div><button className="roster-primary" onClick={startNew}>+ Add member</button></div>
-          <div className="roster-search"><input value={search} onChange={e=>setSearch(e.target.value)}
-            placeholder="Search character name…" aria-label="Search members"/></div>
-          {syncPlan?.snapshot&&<label className="roster-check"><input type="checkbox" checked={snapshotOnly} onChange={e=>setSnapshotOnly(e.target.checked)}/>Only profiles present in latest Dossier</label>}
+          <div className="registry-filters">
+            <label className="roster-field registry-filter-search">Search member<input value={filters.search} onChange={e=>changeFilter('search',e.target.value)} placeholder="Search character name…" /></label>
+            {(['job','role','position'] as const).map(field=><label key={field} className="roster-field">{field==='job'?'Class':field==='role'?'Combat role':'Guild position'}<select value={filters[field]} onChange={e=>changeFilter(field,e.target.value)}><option value="">All</option>{filterOptions[field].map(value=><option key={value} value={value}>{value===unknownFilter?'Unknown / unassigned':value.slice(6)}</option>)}</select></label>)}
+            <label className="roster-field">Status<select value={filters.status} onChange={e=>changeFilter('status',e.target.value)}><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+            <label className="roster-field">Dossier GR<select value={filters.score} onChange={e=>changeFilter('score',e.target.value)}><option value="">All scores</option><option value="known">Known GR</option><option value="unknown">Unknown / zero GR</option></select></label>
+            <label className="roster-field">Sort by<select value={filters.sort} onChange={e=>changeFilter('sort',e.target.value)}><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="gr-desc">Highest GR</option><option value="gr-asc">Lowest GR</option></select></label>
+          </div>
+          {syncPlan?.snapshot&&<label className="roster-check"><input type="checkbox" checked={filters.snapshotOnly} onChange={e=>changeFilter('snapshotOnly',e.target.checked)}/>Only profiles present in latest Dossier</label>}
+          <div className="registry-filter-summary"><span>{filtered.length} of {members.length} loaded members{total>members.length?' (partial roster)':''}</span><button type="button" disabled={!filtering} onClick={()=>{setFilters({...emptyRegistryFilters});setRegistryPage(0);}}>Clear filters</button></div>
           {loading?<p>Loading roster…</p>:<div className="roster-table-wrap"><table><thead><tr>
             <th>Character</th><th>Class / combat role</th><th>Status</th><th>Dossier GR</th><th></th>
           </tr></thead><tbody>
-            {filtered.map(member=><tr key={member.id} className={selectedId===member.id?'roster-highlight':''}>
+            {shown.map(member=><tr key={member.id} className={selectedId===member.id?'roster-highlight':''}>
               <td><strong>{member.characterName}</strong><small>{observations.get(member.id)?.position??member.guildRole??'Guild rank unknown'}</small></td>
               <td>{observations.get(member.id)?.job??member.jobClass??'—'}<small>{member.combatRole||'—'}</small></td>
               <td><span className="roster-status">{labels[member.memberStatus]}</span></td>
@@ -263,7 +289,8 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
             </tr>)}
             {!filtered.length&&<tr><td colSpan={5} className="roster-empty">No matching registry profiles. Review Dossier enrollment or adjust filters.</td></tr>}
           </tbody></table></div>}
-          {total>members.length&&<p className="roster-note">Showing first {members.length} of {total} records. Server pagination is available; expanded table controls will follow.</p>}
+          {!loading&&filtered.length>0&&<div className="registry-filter-summary"><button type="button" disabled={page===0} onClick={()=>setRegistryPage(page-1)}>Previous</button><span>{page*25+1}–{Math.min((page+1)*25,filtered.length)} of {filtered.length}</span><button type="button" disabled={(page+1)*25>=filtered.length} onClick={()=>setRegistryPage(page+1)}>Next</button></div>}
+          {total>members.length&&<p className="roster-note">Loaded {members.length} of {total} records. Refresh after concurrent roster changes; filtering applies only to loaded records.</p>}
           {total===0&&<div className="roster-import-trigger"><p>Have members in the old browser prototype?</p><button onClick={previewLegacy}>Preview browser roster import</button></div>}
         </section>
         <section className="roster-card roster-details">
