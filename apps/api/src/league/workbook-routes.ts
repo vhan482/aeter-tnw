@@ -5,10 +5,10 @@ import {basename} from 'node:path';
 import {statfs} from 'node:fs/promises';
 import multer from 'multer';
 import {rateLimit} from 'express-rate-limit';
-import {eq,desc,or} from 'drizzle-orm';
+import {and,eq,desc,or,inArray} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import {z} from 'zod';
-import {leagueWorkbookImports as imports,leagueMatches,officerAccounts} from '../db/schema.js';
+import {leagueWorkbookImports as imports,leagueMatches,officerAccounts,leagueWhaleTags} from '../db/schema.js';
 import {actor,invalid,notFound,wrap,handleConstraint,type Guards} from '../ops/common.js';
 import {parseWorkbook,resolveAnomalies,MAX_ANOMALIES,MAX_WORKBOOK_BYTES} from './workbook.js';
 
@@ -42,6 +42,30 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
       .leftJoin(officerAccounts,eq(imports.uploadedBy,officerAccounts.id)).where(eq(imports.id,id.data)).limit(1);
     if(!record){notFound(res);return;}
     res.json({workbook:record});
+  }));
+  // Tags are deliberately separate from source rows. Use exact normalized workbook identities.
+  app.get(base+'/workbooks/:id/whales',wrap(async(req,res)=>{
+    const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
+    const [record]=await db.select({rows:imports.rows}).from(imports).where(eq(imports.id,id.data)).limit(1);
+    if(!record){notFound(res);return;}
+    const guilds=[...new Set(record.rows.map(r=>r.guild))],players=[...new Set(record.rows.map(r=>r.player))];
+    const identities=new Set(record.rows.map(r=>JSON.stringify([r.guild,r.player])));
+    const tags=await db.select({guild:leagueWhaleTags.guild,player:leagueWhaleTags.player}).from(leagueWhaleTags)
+      .where(and(eq(leagueWhaleTags.marked,true),inArray(leagueWhaleTags.guild,guilds),inArray(leagueWhaleTags.player,players)));
+    res.json({tags:tags.filter(t=>identities.has(JSON.stringify([t.guild,t.player])))});
+  }));
+  app.patch(base+'/workbooks/:id/whales',guards.csrf,wrap(async(req,res)=>{
+    const id=uuid.safeParse(req.params.id);
+    const body=z.object({field:z.enum(['MAIN','SUB']),row:z.number().int().min(2).max(1001),marked:z.boolean()}).strict().safeParse(req.body);
+    if(!id.success||!body.success){invalid(res);return;}
+    const [record]=await db.select({rows:imports.rows}).from(imports).where(eq(imports.id,id.data)).limit(1);
+    if(!record){notFound(res);return;}
+    const player=record.rows.find(r=>r.field===body.data.field&&r.row===body.data.row);
+    if(!player){notFound(res);return;}
+    const change={marked:body.data.marked,updatedBy:actor(res).id,updatedAt:new Date()};
+    await db.insert(leagueWhaleTags).values({guild:player.guild,player:player.player,...change})
+      .onConflictDoUpdate({target:[leagueWhaleTags.guild,leagueWhaleTags.player],set:change});
+    res.json({guild:player.guild,player:player.player,marked:body.data.marked});
   }));
   app.get(base+'/workbooks/:id/file',wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}

@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Whale tags
+
+Separate league_whale_tags table with exact normalized guild/player pair unique, marked boolean, last updater and timestamp. GET /workbooks/:id/whales returns marked identities present in saved workbook; PATCH with field,row,marked validates source row against immutable workbook and derives identity server-side. Authenticated League staff may update with CSRF, last write wins. Same exact identity shares tag across fields/matches, no inferred rename/guild transfer. Unmarked is not evidence of spending status. UI listing filter is transient, default off. No metric/coverage or source mutation.
+
+
 ## Native export anomalies
 
 Optional row.anomalies contains metric, raw (negative safe integer), suggested (unsigned estimate or null), action (exclude/recover). Source rows initially contain null for negatives. POST /workbooks context optionally includes decisions keyed by FIELD:row:metric; required exactly once for every detected anomaly. Server recalculates from original XLSX; no arbitrary numeric replacement. 200 anomaly maximum; invalid schema/formula/fraction/unsafe integer remain rejected. Damage/healing/Endure within signed int32 range eligible for possible recovery, not verified truth. Counts excluded only. Approved estimate enters calculations, excluded null does not. Source bytes, uploader/time and decisions immutable in existing JSONB; old rows unchanged. Old endpoint accepts clean exports, anomaly exports require new reviewed intake.

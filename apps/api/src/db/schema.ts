@@ -340,3 +340,13 @@ export const leagueWorkbookImports=pgTable('league_workbook_imports',{
   uniqueIndex('league_workbook_match_uidx').on(table.matchId),
   uniqueIndex('league_workbook_sha_uidx').on(table.sha256)
 ]);
+
+/** Manual officer designation, separate from immutable match data. */
+export const leagueWhaleTags=pgTable('league_whale_tags',{
+  id:uuid('id').primaryKey().defaultRandom(),
+  guild:varchar('guild',{length:128}).notNull(),
+  player:varchar('player',{length:128}).notNull(),
+  marked:boolean('marked').notNull().default(true),
+  updatedBy:uuid('updated_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
+  updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()
+},table=>[uniqueIndex('league_whale_identity_uidx').on(table.guild,table.player)]);

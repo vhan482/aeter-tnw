@@ -91,3 +91,14 @@ test('Negative source values are reviewable only in explicit review mode',()=>{
   const outOfRange=parseExportRows('MAIN',[[...exportHeaders],row('Aeternum','Synthetic','Creator',[0,0,-3000000000])],true);
   assert.equal(outOfRange[0].anomalies?.[0].suggested,null);
 });
+
+import {filterWhaleListing,whaleKey} from '../../../src/lib/league-whales.ts';
+test('Whale listing uses exact guild and player identity, independent of battlefield and analytics',()=>{
+ const main=parseExportRows('MAIN',[[...exportHeaders],row('Aeternum','Alpha','Creator',[3]),row('Opponent','Alpha','Creator',[4])]);
+ const sub=parseExportRows('SUB',[[...exportHeaders],row('Aeternum','Alpha','Creator',[5])]);
+ const all=[...main,...sub],marked=new Set([whaleKey(main[0])]);
+ assert.deepEqual(filterWhaleListing(all,marked,false),all);
+ assert.deepEqual(filterWhaleListing(all,marked,true),[main[1]]);
+ assert.equal(classPerformance(all,'ALL','Opponent','Kill')[0].own.total,8n);
+ assert.equal(all.length,3);
+});

@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {readLeagueExport,workbookAnomalies,resolveAnomalies,type AnomalyAction,lineup,exportHeaders,exportMetricLabel,type ExportRow,type ExportBattlefield} from './lib/league-export';
 import './league-export-preview.css';
 import { LeagueClassPerformance } from './LeagueClassPerformance';
+import {whaleKey,type WhaleIdentity} from './lib/league-whales';
 import {LeagueAnomalyReview} from './LeagueAnomalyReview';
 import { LeaguePlayerReview } from './LeaguePlayerReview';
 type Match={id:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null};
@@ -11,6 +12,38 @@ const dateLabel=(value:string)=>new Date(value).toLocaleString('en-PH',{timeZone
 export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:Match[];onExpired:()=>void;onMatchCreated:(match:Match)=>void}){
   const [source,setSource]=useState<File|null>(null);
   const [saved,setSaved]=useState<Saved|null>(null);
+  const [whaleState,setWhaleState]=useState<{id:string;keys:Set<string>;ready:boolean;error:string}>({id:'',keys:new Set(),ready:false,error:''});
+  const [whalePending,setWhalePending]=useState(false);
+  const [whaleReload,setWhaleReload]=useState(0);
+  const [excludeWhales,setExcludeWhales]=useState(false);
+  const savedId=saved?.id??'';
+  useEffect(()=>{
+    let cancelled=false;
+    setWhaleState({id:savedId,keys:new Set(),ready:false,error:''});
+    if(!savedId)return;
+    void fetch(root+'/workbooks/'+savedId+'/whales',{credentials:'same-origin',cache:'no-store'}).then(async response=>{
+      if(response.status===401)onExpired();
+      if(!response.ok)throw new Error('Unable to load whale tags');
+      const data=await response.json() as {tags:WhaleIdentity[]};
+      if(!cancelled)setWhaleState({id:savedId,keys:new Set(data.tags.map(whaleKey)),ready:true,error:''});
+    }).catch(e=>{if(!cancelled)setWhaleState({id:savedId,keys:new Set(),ready:false,error:e instanceof Error?e.message:'Unable to load whale tags'});});
+    return ()=>{cancelled=true;};
+  },[savedId,whaleReload,onExpired]);
+  async function toggleWhale(row:ExportRow,marked:boolean){
+    if(!savedId||whalePending||whaleState.id!==savedId||!whaleState.ready)return;
+    setWhalePending(true);
+    setWhaleState(old=>({...old,error:''}));
+    try{
+      const result=await request<WhaleIdentity&{marked:boolean}>('/workbooks/'+savedId+'/whales',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({field:row.field,row:row.row,marked})});
+      setWhaleState(old=>{
+        if(old.id!==savedId)return old;
+        const keys=new Set(old.keys);if(result.marked)keys.add(whaleKey(result));else keys.delete(whaleKey(result));
+        return {...old,keys};
+      });
+    }catch(e){setWhaleState(old=>old.id===savedId?{...old,error:e instanceof Error?e.message:'Unable to update whale tag'}:old);}
+    finally{setWhalePending(false);}
+  }
+  const whaleReady=!!savedId&&whaleState.id===savedId&&whaleState.ready;
   const [history,setHistory]=useState<Saved[]>([]);
   const [offset,setOffset]=useState(0);
   const [more,setMore]=useState(false);
@@ -248,7 +281,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
       })}
       {!classes.length&&<p>No visible classes in this battlefield.</p>}
       <LeagueClassPerformance rows={rows} field={field} opponent={opponent} visible={allClasses.filter(job=>!hidden.includes(job))} order={classes.map(r=>r.job)} reverse={reverse}/>
-      <LeaguePlayerReview key={(saved?.id??fileName)+':'+field} rows={rows} field={field} opponent={opponent}/>
+      <LeaguePlayerReview key={(saved?.id??fileName)+':'+field} rows={rows} field={field} opponent={opponent} whaleKeys={whaleReady?whaleState.keys:new Set<string>()} whaleReady={whaleReady} whalePending={whalePending} whaleError={whaleState.id===savedId?whaleState.error:''} savedWorkbook={!!saved} excludeWhales={excludeWhales&&whaleReady} onExcludeWhales={setExcludeWhales} onToggleWhale={toggleWhale} onReloadWhales={()=>setWhaleReload(v=>v+1)}/>
     </div>}
   </section>;
 }

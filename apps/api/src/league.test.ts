@@ -9,7 +9,7 @@ import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { hashPassword } from './auth/password.js';
 import { members,memberAliases,officerAccounts,officerSessions,officerAudit,
-  leagueMatches,leaguePlayerTabResults,leaguePlayerTabHistory,leagueWorkbookImports } from './db/schema.js';
+  leagueMatches,leaguePlayerTabResults,leaguePlayerTabHistory,leagueWorkbookImports,leagueWhaleTags } from './db/schema.js';
 import { mergeLeagueRows, type LeagueTabRow } from './league/metrics.js';
 
 const url=process.env.AUTH_TEST_DATABASE_URL;
@@ -25,6 +25,7 @@ test('League: authenticated Main/Sub capture, identity merge, audited correction
   async function cleanup(){
     await db.delete(leaguePlayerTabHistory);
     await db.delete(leaguePlayerTabResults);
+    await db.delete(leagueWhaleTags);
     await db.delete(leagueWorkbookImports);
     await db.delete(leagueMatches);
     await db.delete(memberAliases);
@@ -138,6 +139,21 @@ test('League: authenticated Main/Sub capture, identity merge, audited correction
     assert.equal(unusualRecord.rows[0].anomalies[0].action,'recover');
     assert.equal(unusualRecord.rows[2].metrics['Boss Damage'],null);
     assert.equal(unusualRecord.rows[2].anomalies[0].action,'exclude');
+
+    // Shared, reversible designation from an authenticated source row.
+    const whales=root+'/workbooks/'+savedId+'/whales';
+    const mark={field:'MAIN',row:2,marked:true};
+    await request(app).get(whales).expect(401);
+    await clerk.patch(whales).send(mark).expect(403);
+    await clerk.patch(whales).set('Origin',origin).send({...mark,row:999}).expect(404);
+    await clerk.patch(whales).set('Origin',origin).send({...mark,player:'Forged'}).expect(400);
+    await clerk.patch(whales).set('Origin',origin).send(mark).expect(200);
+    assert.deepEqual((await leader.get(whales).expect(200)).body.tags,[{guild:'Aeternum',player:'試験?'}]);
+    const crossMatch=root+'/workbooks/'+intake.body.workbook.id+'/whales';
+    assert.deepEqual((await leader.get(crossMatch).expect(200)).body.tags,[{guild:'Aeternum',player:'試験?'}]);
+    await leader.patch(crossMatch).set('Origin',origin).send({field:'SUB',row:2,marked:false}).expect(200);
+    assert.deepEqual((await clerk.get(whales).expect(200)).body.tags,[]);
+    assert.deepEqual((await leader.get(root+'/workbooks/'+savedId).expect(200)).body.workbook.rows,parsedWorkbook);
 
     const endpoint=root+'/matches/'+matchId+'/tab-results';
     const dps=(memberId:string,rank:number)=>({
