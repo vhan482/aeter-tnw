@@ -1,5 +1,17 @@
 # Aeternum TNW — Product North Star
 
+## December 7, 2026 — Aeternum 2.0 approved direction
+
+This section supersedes the old screenshot-first Guild League workflow and the previous Team Planner priority. Historical requirements below remain valid where not superseded. The goal is a usable, low-cost Guild Operations & Battle Intelligence platform for actual weekly guild use.
+
+- P0: release readiness, structured Guild League XLSX ingestion, side-by-side class lineup and performance comparisons, configurable analytics and command-center UX, manual Team Planner with Main/Sub assignments, reserves and shareable sanitized output.
+- P1: historical opponent analysis, member-facing read-only access (separate authorization design), event scheduling/LOA and Discord integration. Auction and Polarity remain deferred.
+- Native export takes priority over OCR for Guild League; retain existing reviewed screenshot history and fallback. Both guilds and both battlefields are supported by the target design. Never infer match outcome, event time, attendance or identity from missing rows.
+- Initial delivery is an authenticated, browser-only workbook preview and lineup comparison. No persistent import or production release is implied. Server validation, reviewed atomic persistence, source lineage and historical reconciliation are subsequent gates.
+- Support count/share, selected classes, custom order, swap sides, Main/Sub/combined (entries, not unique players), total/per-player metrics, and per-officer saved layout in the target module. Percentage denominator is all entries for that guild in selected battlefield scope, unaffected by class visibility.
+- Keep the existing React/Vite, Express, PostgreSQL, Drizzle, Zod and ExcelJS stack. Avoid mandatory AI and new paid services. Release only after CI, realistic browser acceptance, backup/restore and bastion preflight; no production deployment without explicit approval.
+
+
 > **Status:** Phase 2B running on bastion; Phase 3 code merged (deployment verification pending); WebP class icons approved as future UI work  
 > **Updated:** 2026-11-11 (Asia/Manila)  
 > **Repository:** https://github.com/vhan482/aeter-tnw  

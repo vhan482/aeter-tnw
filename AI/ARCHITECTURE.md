@@ -1,5 +1,10 @@
 # Architecture and Deployment Boundaries
 
+## December 2026 — structured League export path (approved target)
+
+Browser XLSX preview (bounded file/worksheet/row validation; no upload in preview milestone) -> officer reviews match context, identities and conflicts -> authenticated CSRF-protected API revalidates -> atomic PostgreSQL import with audit/source hash and original source retention policy -> deterministic comparisons. Store separate external opponent identities and match-time class snapshots; no opponent in our roster. Keep prior screenshot observations intact; don't double-count across sources. Persist officer preferences only through authenticated per-account settings. Use additive migrations, existing stack and no external OCR/AI for this path. Deployment remains a separate approved operation.
+
+
 ## Conceptual flow
 
 ```text
