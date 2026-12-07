@@ -36,12 +36,13 @@ export function registerMemberWorkbookRoutes(app:Express,pool:pg.Pool,guards:Gua
   }));
   // Latest effective capture, not merely latest upload: backfills must not replace current roster.
   app.get(base+'/registry-sync',wrap(async(_req,res)=>{
-    const [snapshot]=await db.select({...meta,rows:imports.rows}).from(imports).orderBy(desc(sql`coalesce(${imports.capturedAt},${imports.createdAt})`),desc(imports.createdAt),desc(imports.id)).limit(1);
+    const [snapshot]=await db.select({...meta,rows:imports.rows,uploader:officerAccounts.displayName}).from(imports).leftJoin(officerAccounts,eq(imports.uploadedBy,officerAccounts.id)).orderBy(desc(sql`coalesce(${imports.capturedAt},${imports.createdAt})`),desc(imports.createdAt),desc(imports.id)).limit(1);
     if(!snapshot){res.json({snapshot:null,entries:[]});return;}
-    const profiles=await db.select({id:members.id,characterName:members.characterName,memberStatus:members.memberStatus}).from(members);
+    const profiles=await db.select({id:members.id,characterName:members.characterName,memberStatus:members.memberStatus,combatRole:members.combatRole}).from(members);
     const aliases=await db.select({memberId:memberAliases.memberId,alias:memberAliases.alias}).from(memberAliases);
     const {rows,...metadata}=snapshot;
-    res.json({snapshot:metadata,entries:planRegistrySync(rows,profiles,aliases)});
+    const roles=new Map(profiles.map(p=>[p.id,p.combatRole]));
+    res.json({snapshot:metadata,entries:planRegistrySync(rows,profiles,aliases).map(entry=>({...entry,combatRole:entry.state==='matched'&&!entry.reason&&entry.memberId?roles.get(entry.memberId)??null:null}))});
   }));
   app.post(base+'/registry-sync',guards.csrf,wrap(async(req,res)=>{
     const b=z.object({snapshotId:uuid,reviewed:z.literal(true),players:z.array(z.string().min(1).max(128)).min(1).max(1000)}).strict().safeParse(req.body);

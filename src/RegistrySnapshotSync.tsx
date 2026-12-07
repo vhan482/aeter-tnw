@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {knownGearScore,type MemberExportRow} from './lib/member-export';
-export type RegistryObservation={row:MemberExportRow;state:'matched'|'new'|'review';memberId:string|null;reason:string|null};
-export type RegistrySyncPlan={snapshot:{id:string;originalName:string;capturedAt:string|null;createdAt:string;rowCount:number}|null;entries:RegistryObservation[]};
+export type RegistryObservation={row:MemberExportRow;state:'matched'|'new'|'review';memberId:string|null;reason:string|null;combatRole?:string|null};
+export type RegistrySyncPlan={snapshot:{id:string;originalName:string;capturedAt:string|null;createdAt:string;rowCount:number;uploader?:string|null}|null;entries:RegistryObservation[]};
 const root='/api/management/roster-snapshots/registry-sync';
 export function RegistrySnapshotSync({onExpired,onSynced,onPlan,refreshToken}:{onExpired:()=>void;onSynced:()=>Promise<void>;onPlan:(plan:RegistrySyncPlan|null)=>void;refreshToken:number}){
   const [plan,setPlan]=useState<RegistrySyncPlan|null>(null),[selected,setSelected]=useState<Set<string>>(new Set()),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState(''),[reload,setReload]=useState(0);
