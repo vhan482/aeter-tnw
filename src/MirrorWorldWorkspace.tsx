@@ -7,6 +7,7 @@ import { MirrorBossInsights } from './MirrorBossInsights';
 type Officer={id:string;role:'GUILD_LEADER'|'OFFICER'|'CLERK'};
 type Context={officer:Officer;onExpired:()=>void};
 type Boss={id:string;name:string;race:string|null;size:string|null;element:string|null;elementLevel:number|null;version:number};
+type BossPreset={key:string;name:string;element:string;race:string;size:string;monsterLevel:number;bossId:string|null;status:'new'|'ready'|'incomplete'|'conflict'|'ambiguous';missing:string[];conflicts:string[]};
 type Session={id:string;bossId:string;bossName:string;startsAt:string;durationSeconds:number;rotation:string|null};
 type Member={id:string;characterName:string};
 type Result={
@@ -35,6 +36,7 @@ function dateLabel(instant:string){return new Date(instant).toLocaleString('en-P
 
 export function MirrorWorldView({officer,onExpired}:Context){
   const [bosses,setBosses]=useState<Boss[]>([]);
+  const [presets,setPresets]=useState<BossPreset[]>([]);
   const [sessions,setSessions]=useState<Session[]>([]);
   const [members,setMembers]=useState<Member[]>([]);
   const [selected,setSelected]=useState('');
@@ -42,7 +44,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
   const [bossName,setBossName]=useState('');
   const [bossId,setBossId]=useState('');
   const [date,setDate]=useState(localDateTime);
-  const [duration,setDuration]=useState('900');
+  const [duration,setDuration]=useState('600');
   const [rotation,setRotation]=useState('');
   const [form,setForm]=useState(empty);
   const [screenshot,setScreenshot]=useState<File|null>(null);
@@ -53,12 +55,13 @@ export function MirrorWorldView({officer,onExpired}:Context){
   const [refreshCounter,setRefreshCounter]=useState(0);
 
   const refresh=useCallback(async()=>{
-    const [b,s,m]=await Promise.all([
+    const [b,s,m,p]=await Promise.all([
       api<{bosses:Boss[]}>(root+'/bosses',{},onExpired),
       api<{sessions:Session[]}>(root+'/sessions',{},onExpired),
-      api<{members:Member[]}>('/api/management/members?limit=250',{},onExpired)
+      api<{members:Member[]}>('/api/management/members?limit=250',{},onExpired),
+      api<{presets:BossPreset[]}>(root+'/boss-presets',{},onExpired)
     ]);
-    setBosses(b.bosses);setSessions(s.sessions);setMembers(m.members);
+    setPresets(p.presets);setBosses(b.bosses);setSessions(s.sessions);setMembers(m.members);
     setBossId(old=>old||b.bosses[0]?.id||'');
     setSelected(old=>old||s.sessions[0]?.id||'');
   },[onExpired]);
@@ -78,6 +81,10 @@ export function MirrorWorldView({officer,onExpired}:Context){
     try{await action();}catch(e){setError(message(e));}
     finally{setBusy(false);}
   }
+  function installPresets(){void execute(async()=>{
+    const r=await api<{created:number;updated:number;skipped:string[]}>(root+'/boss-presets',{method:'POST',body:JSON.stringify({reviewed:true})},onExpired);
+    await refresh();setNotice('Boss presets: '+r.created+' added, '+r.updated+' completed.'+(r.skipped.length?' Review existing conflicts: '+r.skipped.join(', '):''));
+  });}
   function addBoss(e:FormEvent){e.preventDefault();void execute(async()=>{
     const data=await api<{boss:Boss}>(root+'/bosses',{
       method:'POST',body:JSON.stringify({name:bossName,race:null,size:null,element:null,elementLevel:null})
@@ -132,19 +139,26 @@ export function MirrorWorldView({officer,onExpired}:Context){
   return <div className="mirror-world">
     <header className="phase-header"><span className="roster-eyebrow">GUILD COMMAND CENTER / PERFORMANCE</span>
       <h1>Mirror World</h1>
-      <p>Boss sessions, accumulated damage and approximate average DPS — based on reviewed screenshots.</p>
+      <p>Boss-specific accumulated damage from reviewed screenshots. Average DPS is a secondary duration-based estimate.</p>
     </header>
     {error&&<p className="phase-error" role="alert">{error}</p>}
     {notice&&<p className="phase-success" role="status">{notice}</p>}
+    <section className="roster-card mirror-preset-catalog">
+      <div className="roster-card-title"><div><h2>Mirror World boss presets</h2><p>Element, race, size and monster level from the supplied TNW boss panels.</p></div>{officer.role!=='CLERK'&&<button type="button" className="roster-primary" disabled={busy||!presets.some(p=>p.status==='new'||p.status==='incomplete')} onClick={installPresets}>Install / complete presets</button>}</div>
+      <div className="mirror-preset-grid">{presets.map(p=><button key={p.key} type="button" disabled={!p.bossId||busy} aria-pressed={!!p.bossId&&bossId===p.bossId} onClick={()=>{if(p.bossId)setBossId(p.bossId);}}>
+        <strong>{p.name}</strong><small>Lv. {p.monsterLevel}</small><span>{p.element} · {p.race} · {p.size}</span><small>{p.status==='ready'?'Ready':p.status==='new'?'Not installed':p.status==='incomplete'?'Missing metadata':p.status==='ambiguous'?'Duplicate names — review':'Existing metadata differs — review'}</small>
+      </button>)}</div>
+      <p className="roster-note">Setup adds missing bosses and fills missing attributes on matching records. Existing non-null attributes, element levels and saved sessions remain unchanged. Officers must resolve conflicts using audited boss editing. Monster level is reference-only, not elemental level.</p>
+    </section>
     <div className="mirror-layout">
       <section className="roster-card">
         <h2>Boss catalog</h2>
-        <p className="roster-note">Create a boss once. Unknown race, size and element stay unassigned.</p>
-        {officer.role!=='CLERK'&&<form className="mirror-form" onSubmit={addBoss}>
+        <p className="roster-note">Use the preset catalog above. Custom boss creation is available for future encounters.</p>
+        {officer.role!=='CLERK'&&<details><summary>Add custom boss</summary><form className="mirror-form" onSubmit={addBoss}>
           <label>Boss name<input value={bossName} maxLength={100} required
             onChange={e=>setBossName(e.target.value)} placeholder="Enter verified boss name"/></label>
           <button className="roster-primary" disabled={busy}>Add boss</button>
-        </form>}
+        </form></details>}
         <h2>New session</h2>
         <form className="mirror-form" onSubmit={addSession}>
           <label>Boss<select required value={bossId} onChange={e=>setBossId(e.target.value)}>
@@ -153,7 +167,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
           </select></label>
           <label>Event date & time<input type="datetime-local" required value={date}
             onChange={e=>setDate(e.target.value)}/></label>
-          <label>Duration (seconds)<input type="number" min={60} max={7200} step={1}
+          <label>Duration (seconds, tentative 600s default; verify)<input type="number" min={60} max={7200} step={1}
             value={duration} onChange={e=>setDuration(e.target.value)}/></label>
           <label>Rotation (optional)<input maxLength={80} value={rotation}
             onChange={e=>setRotation(e.target.value)}/></label>
