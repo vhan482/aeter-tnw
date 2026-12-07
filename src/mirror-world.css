@@ -87,3 +87,5 @@
 .mirror-insights-table td small{display:block;font-size:.73rem;opacity:.77;margin-top:4px}
 .mirror-insights-table .mirror-best{color:#b6e3b5;opacity:1;font-weight:600}
 @media(max-width:950px){.mirror-insights-grid{grid-template-columns:1fr}}
+
+.mirror-preset-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.mirror-preset-grid button{display:grid;gap:5px;text-align:left;align-content:start}.mirror-preset-grid button strong{font-size:14px}.mirror-preset-grid button span{font-size:12px;white-space:normal}.mirror-preset-grid button small{font-size:11px;color:#a8bbd1}.mirror-preset-catalog .roster-note{padding:8px 0 0;margin:0}.mirror-preset-catalog .roster-card-title p{max-width:650px}

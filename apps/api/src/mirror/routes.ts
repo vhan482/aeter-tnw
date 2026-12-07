@@ -9,6 +9,7 @@ import { actor, conflict, handleConstraint, invalid, noStore, notFound,
   reviewerOnly, wrap, type Guards } from '../ops/common.js';
 import { estimateAverageDps, parseDamageDisplay } from './damage.js';
 import { buildMirrorTrends } from './insights.js';
+import {bossPresets,planBossPreset} from './boss-presets.js';
 
 const base = '/api/management/mirror-world';
 const uuid = z.string().uuid();
@@ -50,6 +51,37 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
     res.json({bosses});
   }));
 
+  app.get(base+'/boss-presets',wrap(async(_req,res)=>{
+    const bosses=await db.select().from(mirrorWorldBosses);
+    res.json({presets:bossPresets.map(p=>({...p,...planBossPreset(p,bosses)}))});
+  }));
+  // Explicit officer-reviewed setup; retain existing IDs, session FKs and non-null metadata.
+  app.post(base+'/boss-presets',guards.csrf,reviewerOnly,wrap(async(req,res)=>{
+    const body=z.object({reviewed:z.literal(true)}).strict().safeParse(req.body);
+    if(!body.success){invalid(res);return;}
+    const result=await db.transaction(async tx=>{
+      await tx.execute(sql`LOCK TABLE mirror_world_bosses IN SHARE ROW EXCLUSIVE MODE`);
+      const bosses=await tx.select().from(mirrorWorldBosses);
+      let created=0,updated=0;
+      const skipped:string[]=[];
+      for(const p of bossPresets){
+        const plan=planBossPreset(p,bosses);
+        if(plan.status==='ambiguous'||plan.status==='conflict'){skipped.push(p.name);continue;}
+        if(plan.status==='new'){
+          await tx.insert(mirrorWorldBosses).values({name:p.name,element:p.element,race:p.race,size:p.size,elementLevel:null,createdBy:actor(res).id});
+          created++;continue;
+        }
+        if(plan.status!=='incomplete')continue;
+        const before=bosses.find(b=>b.id===plan.bossId)!;
+        const [after]=await tx.update(mirrorWorldBosses).set({element:before.element??p.element,race:before.race??p.race,size:before.size??p.size,version:sql`${mirrorWorldBosses.version}+1`}).where(eq(mirrorWorldBosses.id,before.id)).returning();
+        const snapshot=(boss:typeof before)=>({name:boss.name,race:boss.race,size:boss.size,element:boss.element,elementLevel:boss.elementLevel,version:boss.version});
+        await tx.insert(mirrorWorldBossHistory).values({bossId:before.id,before:snapshot(before),after:snapshot(after),reason:'Confirmed TNW boss preset from supplied in-game reference panel (December 8, 2026)',changedBy:actor(res).id});
+        updated++;
+      }
+      return {created,updated,skipped};
+    });
+    res.json(result);
+  }));
   app.post(base+'/bosses',guards.csrf,reviewerOnly,wrap(async(req,res)=>{
     const body=bossBody.safeParse(req.body);
     if(!body.success){invalid(res);return;}
