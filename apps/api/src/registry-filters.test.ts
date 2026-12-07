@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {emptyRegistryFilters,filterRegistry,filterKey,registryOptions} from '../../../src/lib/registry-filters.ts';
+import type {MemberExportRow} from '../../../src/lib/member-export.ts';
+test('Registry filters use observed class/rank, assigned role, membership and known GR with unknown last',()=>{
+ const members=[{id:'a',characterName:'Alpha',jobClass:'Old',guildRole:'Member',combatRole:'DPS',memberStatus:'ACTIVE'},{id:'b',characterName:'Beta',jobClass:'Creator',guildRole:null,combatRole:null,memberStatus:'LEFT'},{id:'c',characterName:'Gamma',jobClass:'Creator',guildRole:'Member',combatRole:'Tank',memberStatus:'ACTIVE'}];
+ const row=(player:string,gearScore:number|null):MemberExportRow=>({player,gearScore,job:'Creator',position:'Elite',row:2,sourceId:1,level:95,title:null,gender:null,weekly:0,weeklyContribution:0,totalContribution:0});
+ const observations=new Map([['a',row('Alpha',80000)],['c',row('Gamma',0)]]);
+ const f=(patch:Partial<typeof emptyRegistryFilters>)=>filterRegistry(members,observations,{...emptyRegistryFilters,...patch}).map(m=>m.id);
+ assert.deepEqual(f({job:filterKey('Creator'),position:filterKey('Elite'),status:'ACTIVE'}),['a','c']);
+ assert.deepEqual(f({role:filterKey(null)}),['b']);
+ assert.deepEqual(f({score:'known'}),['a']);assert.deepEqual(f({score:'unknown'}),['b','c']);
+ assert.deepEqual(f({snapshotOnly:true,search:'GAM'}),['c']);assert.deepEqual(f({sort:'gr-asc'}),['a','b','c']);
+ assert.deepEqual(f({sort:'gr-desc'}),['a','b','c']);assert.deepEqual(registryOptions(members,observations,'job'),[filterKey('Creator')]);
+});

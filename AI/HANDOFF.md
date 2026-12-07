@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — flat workspace buttons
+
+PR27–29 deployed at 14c0aae, production build/health/readiness/origin verified and main CI passed. User requests flatter buttons. Shared scoped workspace CSS normalizes primary/secondary controls, sidebar, underline Members tabs, file selector, League segments and whale state; removes legacy League button lift/glow. Preserve handlers and disabled semantics, explicit focus indication, reduced motion and responsive hit areas. No API, schema or dependency changes. Visual/browser acceptance and CI pending.
+
+
 ## December 8 — defer Attendance and Member Action Center
 
 PR27 merged at ab2bdb4; production deployment not yet verified. User requests temporarily hiding Attendance and Member Action Center until plans are defined. Remove their active navigation entries and render branches only; retain Phase3Workspace, API endpoints, permissions, database tables and stored data. Member Registry remains first/default, Guild Dossier second; Mirror World and Guild League unchanged. Frontend-only; CI and browser acceptance pending.
@@ -256,3 +261,9 @@ Baseline main f9a77712. Approved native export-first League, customizable lineup
 ## December 8 — Guild Dossier overview
 
 User approves overview inspired by prior dashboard screenshot, excluding readiness and attendance. Latest effective snapshot (capture time, upload fallback) drives recorded member count, exact BigInt total GR, floor average, positive known coverage, class distribution and top ten. Registry exact matches without identity/status warnings supply explicit combat roles; others remain unassigned. Show source filename, capture/upload time, uploader and registry coverage. Independent of selected historical comparison; refresh on save and manual refresh. Existing upload, comparisons, enrollment unchanged. API response additive, no schema migration/dependencies. PR28 navigation deferral remains independent. CI and browser acceptance pending.
+
+Registry filter addition to flat-button release: name, observed class/position, assigned combat role, canonical status, known/unknown Dossier GR, latest-snapshot presence, name/GR sort (unknown last), clear, 25-row display pages. Fetch existing API pages up to its offset limit, warn on partial roster; no backend changes. Synthetic filter tests added; CI and browser acceptance pending.
+
+## December 8 — member performance profile
+
+Replace active manual weekly GR UI with current matched Dossier GR and read-only saved League history. Keep weekly GR tables/endpoints/audit data. GET /api/management/league/member-performance/:memberId returns exact current NFC canonical Aeternum name, latest 200 matching saved workbooks, per-field source entry, match context and own/rival same-class same-field peer totals as decimal strings, both current-whale-excluded and all-player cohorts. No raw workbook or unrelated rows in response. Main/Sub separate; totals exact, averages known-only, zeros included, absent/unknown excluded, reviewed estimates indicated. Trend chart metric selector with own/rival benchmarks, individual match details, no DPS inference, no auto alias linking. Mirror World placeholder pending ingestion redesign. No migration or dependencies; API restart/frontend required. Tests added, CI/live acceptance pending.

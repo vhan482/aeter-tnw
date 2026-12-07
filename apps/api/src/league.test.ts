@@ -155,6 +155,14 @@ test('League: authenticated Main/Sub capture, identity merge, audited correction
     assert.deepEqual((await clerk.get(whales).expect(200)).body.tags,[]);
     assert.deepEqual((await leader.get(root+'/workbooks/'+savedId).expect(200)).body.workbook.rows,parsedWorkbook);
 
+    const [performanceMember]=await db.insert(members).values({characterName:'試験?',jobClass:'Scholar'}).returning();
+    const profileEndpoint=root+'/member-performance/'+performanceMember.id;
+    await request(app).get(profileEndpoint).expect(401);
+    const performance=(await leader.get(profileEndpoint).expect(200)).body;
+    assert.equal(performance.matchCount,3);assert.equal(performance.entries.length,6);
+    assert.ok(performance.entries.every((e:any)=>e.player.guild==='Aeternum'&&e.player.player==='試験?'&&e.rows===undefined&&e.workbook===undefined));
+    assert.equal((await clerk.get(root+'/member-performance/'+memberA.id).expect(200)).body.entries.length,0);
+
     const endpoint=root+'/matches/'+matchId+'/tab-results';
     const dps=(memberId:string,rank:number)=>({
       memberId,battlefield:'MAIN',tab:'DPS',
