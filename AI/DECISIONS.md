@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 8 — Guild Dossier registry bridge
+
+D-V2-15: Rename snapshots/growth to Guild Dossier, reflect latest source in Member Registry. Use explicit reviewed enrollment of selected unmatched distinct names rather than silent automatic enrollment; latest by capture or upload fallback. Exact canonical name match, normalized/case-insensitive collision and alias checks; no auto rename or status changes. Existing class/rank/GR shown as source observations, canonical profile/verified weekly GR unchanged. No global identity reconciliation in this increment.
+
+
 ## December 8 — file format parity and Members navigation
 
 D-V2-14: User requests CSV or Excel intake for member snapshots and Guild League. Accept UTF-8 CSV and modern XLSX using existing typed validation, no legacy BIFF XLS parser or dependency added. League CSV must explicitly label Battlefield, one file per match. Reuse byte/hash storage; exact-byte duplicate detection only (different encodings can be distinct uploads). Keep Members as one sidebar item, default snapshots/growth and secondary registry tab. Existing roster/weekly GR independent.

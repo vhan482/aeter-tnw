@@ -54,3 +54,5 @@
 @media(max-width:740px){.roster-shell{display:block}.roster-sidebar{width:auto;min-height:0;display:block}.roster-brand{padding-bottom:15px}.roster-nav-muted,.roster-section-label{display:none}.roster-side-foot{margin-top:12px}.roster-main{width:100%;padding:20px}.roster-kpis{grid-template-columns:1fr}.roster-card{padding:15px}}
 
 .roster-member-views{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.roster-member-views button{padding:9px 14px;border:1px solid #40506a;border-radius:8px;color:#b8c8dd;background:#17253a}.roster-member-views button[aria-pressed=true]{border-color:#c2a774;color:#f0dfbd;background:#263950;font-weight:700}
+
+.registry-snapshot-sync{margin-bottom:16px;min-width:0}.registry-snapshot-sync .roster-kpis{margin:10px 0;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.registry-snapshot-sync details{margin-top:12px}.registry-snapshot-sync .roster-table-wrap{max-height:350px;overflow:auto}.registry-snapshot-sync .roster-check{margin:10px 0}

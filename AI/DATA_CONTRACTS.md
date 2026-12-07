@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Registry enrollment from Guild Dossier
+
+GET /roster-snapshots/registry-sync returns newest effective snapshot metadata and observed rows with matched/new/review state, existing member ID only for exact canonical match. POST reviewed:true,snapshotId,players (selected distinct new names) revalidates latest snapshot and identity conflicts under transaction locks, creates canonical member IDs with class/position and active status, records SNAPSHOT_IMPORT member_changes including source snapshot and row. No overwrite, status/rename inference, verified GR insertion or source mutation. Latest observed fields are presentation overlays only; absent profiles retained. Alias/case conflicts require manual reconciliation. No new tables.
+
+
 ## CSV source support
 
 Member CSV uses native headers; League CSV first column Battlefield (MAIN/SUB, case-insensitive), then exact existing 15 headers. UTF-8 with optional BOM, comma delimiters, quoted fields and CRLF/LF; max 2 MiB, 1,000 member rows or 1,000 League rows per field and at most 2,000 total. CSV row refers to logical record index including header, not physical line when quoted newlines occur. Same numeric/identity/anomaly validation; no formula evaluation. Original bytes and extension retained; authenticated download returns correct format. Exact byte hash duplicates and League one-import-per-match constraint unchanged. Different encodings not semantic duplicates. No `.xls` support.

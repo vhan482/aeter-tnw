@@ -71,7 +71,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
       data.append('context',JSON.stringify({capturedAt:captured?new Date(captured+':00+08:00').toISOString():null,notes}));
       const {snapshot}=await call<{snapshot:Meta}>('',{method:'POST',body:data});
       setFile(null);setPreview([]);setReviewed(false);setCaptured('');setNotes('');setOffset(0);setVersion(v=>v+1);
-      setMessage('Snapshot saved. Original file and upload time retained.');
+      setMessage('Snapshot saved. Original file and upload time retained. Open Member Registry to review enrollment.');
       const result=await call<{snapshot:Snapshot}>('/'+snapshot.id);setCurrent(result.snapshot);setPage(0);setJob('');
     }catch(e){setError(e instanceof Error?e.message:'Unable to save snapshot');}
     finally{setBusy(false);}
@@ -88,9 +88,9 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
   const currentPage=Math.min(page,Math.max(0,Math.ceil(filtered.length/25)-1));
   const average=known.length?known.reduce((s,r)=>s+BigInt(r.gearScore!),0n)/BigInt(known.length):null;
   return <div className="member-growth">
-    <header className="roster-top"><div><span className="roster-eyebrow">GUILD COMMAND CENTER / GROWTH</span><h1>Member Growth</h1><p>Upload roster exports, preserve dated snapshots and compare Gear Score progress.</p></div><span className="roster-server-pill">Shared snapshots</span></header>
+    <header className="roster-top"><div><span className="roster-eyebrow">GUILD COMMAND CENTER / GROWTH</span><h1>Guild Dossier</h1><p>Upload roster exports, preserve dated snapshots and compare Gear Score progress.</p></div><span className="roster-server-pill">Shared snapshots</span></header>
     {error&&<p className="roster-error" role="alert">{error}</p>}{message&&<p className="roster-success" role="status">{message}</p>}
-    <section className="roster-card"><h2>Import member snapshot</h2><p className="roster-note">CSV with native headers or XLSX with one Members worksheet, up to 2 MiB. Online Status is ignored. This does not modify the Member Registry or verified weekly GR.</p>
+    <section className="roster-card"><h2>Import member snapshot</h2><p className="roster-note">CSV with native headers or XLSX with one Members worksheet, up to 2 MiB. Online Status is ignored. After saving, use Member Registry to review and enroll missing profiles. Verified weekly GR is unchanged.</p>
       <label className="roster-field">CSV or Excel file<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void load(f);}}/></label>
       {file&&<><p>{file.name} · {preview.length} recorded members</p><div className="member-growth-controls">
         <label className="roster-field">Captured date & time (Manila, optional)<input type="datetime-local" value={captured} disabled={busy} onChange={e=>{setCaptured(e.target.value);setReviewed(false);}}/></label>

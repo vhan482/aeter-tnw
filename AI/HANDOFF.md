@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — Guild Dossier and registry enrollment
+
+PR25 deployed, build/health/origin verified; CI results unavailable at previous check. User requests registry reflect latest Dossier and rename growth tab. Latest capture (fallback upload) is read-only source for observed class/rank/GR; existing matched IDs stay intact, absent names retained. Reviewed explicit bulk enrollment creates canonical UUID profiles for selected distinct new names, audited source row/snapshot, transaction locks and revalidation; aliases/case collisions need manual review. No automatic rename/left/status/profile overwrite or verified weekly GR insertion. Existing snapshot data preserved; no migration. CI and browser acceptance pending.
+
+
 ## December 8 — CSV intake and unified Members navigation
 
 PR24 deployed: build, migrations 12/12, API and frontend verified; branch/main CI passed. User requests CSV support for both member and League exports and notes redundant member navigation. Add UTF-8 comma CSV (BOM supported) with existing XLSX paths unchanged. League combined CSV first column Battlefield then existing 15 columns; both fields/guilds required, source record number retained (max 2001). Saved original format/bytes preserved. Single Members navigation, default growth and secondary registry/verified GR view; no data migration or canonical identity merge. Binary XLS unsupported. CI/browser acceptance pending.

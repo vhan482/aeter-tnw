@@ -4,14 +4,15 @@ import type pg from 'pg';
 import {createHash} from 'node:crypto';
 import {statfs} from 'node:fs/promises';
 import {basename} from 'node:path';
-import {and,eq,desc,inArray} from 'drizzle-orm';
+import {and,eq,desc,inArray,sql} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import multer from 'multer';
 import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
-import {memberWorkbookImports as imports,memberSnapshotReviews as reviews,officerAccounts} from '../db/schema.js';
+import {memberWorkbookImports as imports,memberSnapshotReviews as reviews,officerAccounts,members,memberAliases,memberChanges} from '../db/schema.js';
 import {actor,invalid,notFound,noStore,wrap,handleConstraint,type Guards} from '../ops/common.js';
 import {parseMemberWorkbook,applyResolution} from './workbook.js';
+import {planRegistrySync} from './snapshot-sync.js';
 import {MAX_WORKBOOK_BYTES} from '../league/workbook.js';
 const base='/api/management/roster-snapshots';
 const uuid=z.string().uuid();
@@ -32,6 +33,40 @@ export function registerMemberWorkbookRoutes(app:Express,pool:pg.Pool,guards:Gua
     const records=await db.select({...meta,uploader:officerAccounts.displayName}).from(imports).leftJoin(officerAccounts,eq(imports.uploadedBy,officerAccounts.id))
       .orderBy(desc(imports.createdAt),desc(imports.id)).limit(51).offset(paging.data.offset);
     res.json({snapshots:records.slice(0,50),hasMore:records.length>50});
+  }));
+  // Latest effective capture, not merely latest upload: backfills must not replace current roster.
+  app.get(base+'/registry-sync',wrap(async(_req,res)=>{
+    const [snapshot]=await db.select({...meta,rows:imports.rows}).from(imports).orderBy(desc(sql`coalesce(${imports.capturedAt},${imports.createdAt})`),desc(imports.createdAt),desc(imports.id)).limit(1);
+    if(!snapshot){res.json({snapshot:null,entries:[]});return;}
+    const profiles=await db.select({id:members.id,characterName:members.characterName,memberStatus:members.memberStatus}).from(members);
+    const aliases=await db.select({memberId:memberAliases.memberId,alias:memberAliases.alias}).from(memberAliases);
+    const {rows,...metadata}=snapshot;
+    res.json({snapshot:metadata,entries:planRegistrySync(rows,profiles,aliases)});
+  }));
+  app.post(base+'/registry-sync',guards.csrf,wrap(async(req,res)=>{
+    const b=z.object({snapshotId:uuid,reviewed:z.literal(true),players:z.array(z.string().min(1).max(128)).min(1).max(1000)}).strict().safeParse(req.body);
+    if(!b.success||new Set(b.data.players).size!==b.data.players.length){invalid(res);return;}
+    try{
+      const outcome=await db.transaction(async tx=>{
+        // Serialize against normal profile writes and new uploads while checking the latest source.
+        await tx.execute(sql`lock table member_workbook_imports in share mode`);
+        await tx.execute(sql`lock table members in share row exclusive mode`);
+        await tx.execute(sql`lock table member_aliases in share row exclusive mode`);
+        const [snapshot]=await tx.select({id:imports.id,rows:imports.rows}).from(imports).orderBy(desc(sql`coalesce(${imports.capturedAt},${imports.createdAt})`),desc(imports.createdAt),desc(imports.id)).limit(1);
+        if(!snapshot||snapshot.id!==b.data.snapshotId)return null;
+        const profiles=await tx.select({id:members.id,characterName:members.characterName,memberStatus:members.memberStatus}).from(members);
+        const aliases=await tx.select({memberId:memberAliases.memberId,alias:memberAliases.alias}).from(memberAliases);
+        const plan=planRegistrySync(snapshot.rows,profiles,aliases),selected=new Set(b.data.players);
+        const chosen=plan.filter(r=>selected.has(r.row.player));
+        if(chosen.length!==selected.size||chosen.some(r=>r.state!=='new'))return null;
+        const added=await tx.insert(members).values(chosen.map(({row})=>({characterName:row.player,jobClass:row.job,guildRole:row.position,memberStatus:'ACTIVE'}))).returning({id:members.id,characterName:members.characterName});
+        const sourceRows=new Map(chosen.map(r=>[r.row.player,r.row]));
+        await tx.insert(memberChanges).values(added.map(p=>({memberId:p.id,actorId:actor(res).id,action:'SNAPSHOT_IMPORT',changes:{snapshotId:snapshot.id,sourceRow:sourceRows.get(p.characterName)?.row,characterName:p.characterName}})));
+        return {imported:added.length};
+      });
+      if(!outcome){res.status(409).json({error:'Latest snapshot or registry changed; refresh and review again'});return;}
+      res.status(201).json(outcome);
+    }catch(e){if(!handleConstraint(e,res))throw e;}
   }));
   app.get(base+'/:id',wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
