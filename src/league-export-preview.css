@@ -45,3 +45,11 @@
 .league-insight-tag[data-tier="Standout"]{border-color:#639b86}
 .league-insight-tag[data-tier="Exceptional"]{border-color:#bda16a}
 .league-insight-tag[data-tier="Exceptional"] strong{color:#f3dba9}
+
+.league-review-flag{display:block;color:#f1cd8c;font-size:.73rem;font-weight:600;margin-top:4px;white-space:normal}
+.league-review-flag-detail{border-left:3px solid #d4aa63;padding:10px 12px;margin:8px 0 12px;background:#222a30;border-radius:4px}
+.league-review-flag-detail>strong{color:#f1cd8c}
+.league-workbook-context{border:1px solid #425268;border-radius:8px;padding:14px;margin:12px 0}
+.league-workbook-context h3{margin:0 0 8px}
+.league-legacy>summary{cursor:pointer;font-weight:600;padding:5px 0}
+.league-legacy-content{display:grid;gap:16px;margin-top:12px}

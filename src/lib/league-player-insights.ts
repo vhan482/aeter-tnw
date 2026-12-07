@@ -45,3 +45,21 @@ export function playerContributionInsights(rows:ExportRow[],player:ExportRow,coh
     return insight?[insight]:[];
   });
 }
+
+export const REVIEW_BELOW_PERCENT=30;
+export type PlayerReviewFlag={metric:ExportMetric;label:string;known:number;entries:number;value:number;peerTotal:bigint};
+/** Only the officer's selected contribution metric is assessed. This is
+ * an invitation to review match context, never an automatic player grade. */
+export function lowContributionFlag(metric:ExportMetric,value:number|null|undefined,peer:MetricBucket):PlayerReviewFlag|null{
+  if(!contributionMetrics.includes(metric)||value==null||!Number.isSafeInteger(value)||value<0||
+    peer.known<INSIGHT_MIN_PEERS||peer.known>peer.entries||
+    peer.known*100<peer.entries*INSIGHT_MIN_COVERAGE||peer.total<=0n)return null;
+  const scaled=BigInt(value)*BigInt(peer.known);
+  if(scaled*100n>peer.total*BigInt(100-REVIEW_BELOW_PERCENT))return null;
+  const percent=(peer.total-scaled)*100n/peer.total;
+  return {metric,label:(metricLabels[metric]??exportMetricLabel(metric))+': '+percent.toLocaleString('en-US')+'% below peer average',
+    value,known:peer.known,entries:peer.entries,peerTotal:peer.total};
+}
+export function playerReviewFlag(rows:ExportRow[],player:ExportRow,metric:ExportMetric):PlayerReviewFlag|null{
+  return lowContributionFlag(metric,player.metrics[metric],playerPeerMetrics(rows,player,metric).own);
+}

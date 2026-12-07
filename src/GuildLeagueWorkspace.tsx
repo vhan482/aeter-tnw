@@ -47,6 +47,7 @@ async function api<T>(path:string,init:RequestInit={},onExpired?:()=>void):Promi
 }
 export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
   const [matches,setMatches]=useState<Match[]>([]);
+  const [legacyOpen,setLegacyOpen]=useState(false);
   const [members,setMembers]=useState<Member[]>([]);
   const [selected,setSelected]=useState('');
   const [detail,setDetail]=useState<Detail|null>(null);
@@ -68,11 +69,8 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
   const [notice,setNotice]=useState('');
 
   const refresh=useCallback(async()=>{
-    const [m,r]=await Promise.all([
-      api<{matches:Match[]}>(apiRoot+'/matches',{},onExpired),
-      api<{members:Member[]}>('/api/management/members?limit=250',{},onExpired)
-    ]);
-    setMatches(m.matches);setMembers(r.members);
+    const m=await api<{matches:Match[]}>(apiRoot+'/matches',{},onExpired);
+    setMatches(m.matches);
     setSelected(old=>old||m.matches[0]?.id||'');
   },[onExpired]);
   const refreshDetail=useCallback(async(id:string)=>{
@@ -81,9 +79,15 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
   },[onExpired]);
   useEffect(()=>{void refresh().catch(e=>setError(msg(e)));},[refresh]);
   useEffect(()=>{
-    if(!selected){setDetail(null);return;}
+    if(!legacyOpen)return;
+    let cancelled=false;
+    void api<{members:Member[]}>('/api/management/members?limit=250',{},onExpired).then(r=>{if(!cancelled)setMembers(r.members);}).catch(e=>{if(!cancelled)setError(msg(e));});
+    return ()=>{cancelled=true;};
+  },[legacyOpen,onExpired]);
+  useEffect(()=>{
+    if(!legacyOpen||!selected){setDetail(null);return;}
     void refreshDetail(selected).catch(e=>{setDetail(null);setError(msg(e));});
-  },[selected,refreshDetail]);
+  },[legacyOpen,selected,refreshDetail]);
 
   function resetForm(){
     setEditing(null);setMemberId('');setMetrics(blankMetrics());setSourceReference('');
@@ -160,14 +164,18 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
     <header className="phase-header">
       <span className="roster-eyebrow">GUILD COMMAND CENTER / PERFORMANCE</span>
       <h1>Guild League</h1>
-      <p>Record Main and Sub battlefield screenshots. DPS, Support and Strategy tabs combine by guild member identity—not row order.</p>
+      <p>Upload native Main/Sub XLSX exports, save shared match records, and review class and individual performance.</p>
     </header>
-    <LeagueExportPreview matches={matches} onExpired={onExpired}/>
+    <LeagueExportPreview matches={matches} onExpired={onExpired} onMatchCreated={match=>{setMatches(old=>[match,...old.filter(m=>m.id!==match.id)]);setSelected(match.id);}}/>
     {error&&<p className="phase-error" role="alert">{error}</p>}
     {notice&&<p className="phase-success" role="status">{notice}</p>}
+    <details className="roster-card league-legacy" open={legacyOpen} onToggle={e=>setLegacyOpen(e.currentTarget.open)}>
+      <summary>Legacy records & manual screenshot tools</summary>
+      <p className="roster-note">Optional fallback for matches without a native export, or historical screenshot corrections. These records are separate from XLSX results and never added to workbook totals.</p>
+      {legacyOpen&&<div className="league-legacy-content">
     <div className="league-layout">
       <section className="roster-card">
-        <h2>Create match</h2>
+        <h2>Create screenshot-only match</h2>
         <form className="league-form" onSubmit={e=>void submitMatch(e)}>
           <label>Opponent guild<input required maxLength={128} value={opponent}
             onChange={e=>setOpponent(e.target.value)}/></label>
@@ -186,7 +194,7 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
         </form>
       </section>
       <section className="roster-card">
-        <h2>Recorded matches</h2>
+        <h2>Match records · screenshot fallback</h2>
         {!matches.length&&<p className="roster-note">No matches recorded yet.</p>}
         <div className="league-matches">{matches.map(match=><button type="button"
           key={match.id} className={selected===match.id?'league-selected':''}
@@ -194,7 +202,7 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
           <strong>vs {match.opponentGuild}</strong>
           <small>{when(match.occurredAt)} · {match.stage||'Stage unknown'} · {match.result||'Result unknown'}</small>
         </button>)}</div>
-        {detail&&<p className="roster-note">Selected match: {detail.match.opponentGuild}. Only our guild's verified player rows are supported in this first release.</p>}
+        {detail&&<p className="roster-note">Selected match: {detail.match.opponentGuild}. Only reviewed screenshot rows for our guild appear in this fallback.</p>}
       </section>
     </div>
     {detail&&<LeagueOcrReview key={selected} matchId={selected}
@@ -265,7 +273,7 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
       </section>
     </div>}
     {detail&&<section className="roster-card">
-      <h2>Consolidated Guild League results</h2>
+      <h2>Consolidated legacy screenshot results</h2>
       <p className="roster-note">A single member may appear in both battlefields. Tabs merge by identity, and values without a verified screenshot remain unknown. Player and building damage are cumulative totals, NOT DPS.</p>
       {(['MAIN','SUB'] as Battlefield[]).map(field=><div key={field}>
         <h3>{field==='MAIN'?'Main battlefield':'Sub battlefield'}</h3>
@@ -290,7 +298,9 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
         {!detail.players.some(row=>row.battlefield===field)&&
           <p className="roster-note">No reviewed player rows for this battlefield.</p>}
       </div>)}
-      <p className="roster-note">Opponent-side player identities, team-level objectives and automated Guild League OCR are future reviewed increments.</p>
+      <p className="roster-note">For both guilds and all workbook metrics, use the shared workbook analysis above.</p>
     </section>}
+      </div>}
+    </details>
   </div>;
 }
