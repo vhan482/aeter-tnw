@@ -1,14 +1,33 @@
 import {Fragment,useId,useMemo,useState} from 'react';
 import {exportMetricLabel,performanceMetrics,playerPeerMetrics,comparePlayerMetric,metricDisplay,type ExportRow,type ExportMetric,type ExportBattlefield} from './lib/league-export';
 
+import {playerContributionInsights,INSIGHT_MIN_PEERS,INSIGHT_MIN_COVERAGE} from './lib/league-player-insights';
+
 const fmt=(value:number|null|undefined)=>value==null?'—':value.toLocaleString('en-US');
 const key=(row:ExportRow)=>row.field+':'+row.row;
 const PAGE_SIZE=25;
 
 function PlayerDetail({player,rows,id}:{player:ExportRow;rows:ExportRow[];id:string}){
+  const [cohort,setCohort]=useState<'own'|'other'>('own');
+  const insights=useMemo(()=>playerContributionInsights(rows,player,cohort),[rows,player,cohort]);
   return <section className="league-player-detail" id={id} aria-label={player.player+' performance details'}>
       <h4>{player.player} · {player.job}</h4>
       <p className="roster-note">{player.guild} · {player.field} · Source row {player.row}. Compare the same class and battlefield; own-guild peers exclude this entry. Coverage shows known/recorded entries. No average is inferred for an empty cohort.</p>
+      <div className="league-player-insights">
+        <div className="league-insight-heading">
+          <h5>Contribution highlights</h5>
+          <label>Compare with <select value={cohort} onChange={e=>setCohort(e.target.value as 'own'|'other')}>
+            <option value="own">Own guild class peers</option>
+            <option value="other">Opponent guild class peers</option>
+          </select></label>
+        </div>
+        <p className="roster-note">Same class, same battlefield, same match. Tags require {INSIGHT_MIN_PEERS}+ known peers and {INSIGHT_MIN_COVERAGE}%+ metric coverage. Above average: +20%; Standout: +50%; Exceptional: 2× or more. These are contribution comparisons, not overall player grades.</p>
+        {insights.length>0?<div className="league-insight-grid">{insights.map(tag=><div className="league-insight-tag" key={tag.metric} data-tier={tag.tier}>
+          <strong>{tag.label}</strong>
+          <small>{tag.tier} · {tag.known}/{tag.entries} peers known</small>
+        </div>)}</div>:<p className="roster-note">No qualifying highlights for this peer group. See all recorded values below.</p>}
+        <p className="roster-note">Zero-peer baselines show raw values, not multipliers. Damage Taken, Deaths and unverified Monster are shown in the detailed table without achievement tiers.</p>
+      </div>
       <div className="league-merged-table"><table><thead><tr><th>Metric</th><th>Player</th><th>Own guild peer average</th><th>Other guild class average</th></tr></thead>
       <tbody>{performanceMetrics.map(m=>{
         const peers=playerPeerMetrics(rows,player,m);

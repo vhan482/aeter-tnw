@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 7 — match-local player contribution highlights
+
+User requested tier-like descriptive tags inside the accordion. This frontend-only increment offers own-guild or opponent same-class same-field peer benchmarks, excluding the selected entry, with 3+ known peers and at least 75% coverage. Default positive contribution thresholds +20% / +50% / 2×; zero baseline uses raw numbers, never infinity. Damage Taken, Deaths and Monster stay contextual in the full table. No overall grade, disciplinary judgment or persisted tag; recomputed from existing workbook rows. CI/live acceptance pending.
+
+
 ## December 7 — inline player review UX
 
 User VPS logs confirm PR #14 at d907a90 built/published, origin index checksums match, migration count 8 and workbook table ACL for aeter_api. User now requests inline review instead of bottom-of-list details. This UI-only branch renders the full existing 12-metric peer comparison directly below its selected row, one expanded entry at a time, closes on filter/sort/page changes, and keeps native accessible button state. No schema/API changes. CI and browser acceptance pending; frontend-only rebuild/publish after merge, no migration or API restart required.
