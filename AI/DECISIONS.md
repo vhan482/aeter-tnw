@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 8 — registry-first Members workspace
+
+D-V2-16 supersedes the default view portion of D-V2-14: Member Registry first and default; Guild Dossier second for uploads and historical growth. Existing tab behavior and data contracts otherwise unchanged.
+
+
 ## December 8 — Guild Dossier registry bridge
 
 D-V2-15: Rename snapshots/growth to Guild Dossier, reflect latest source in Member Registry. Use explicit reviewed enrollment of selected unmatched distinct names rather than silent automatic enrollment; latest by capture or upload fallback. Exact canonical name match, normalized/case-insensitive collision and alias checks; no auto rename or status changes. Existing class/rank/GR shown as source observations, canonical profile/verified weekly GR unchanged. No global identity reconciliation in this increment.
