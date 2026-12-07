@@ -71,7 +71,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
       data.append('context',JSON.stringify({capturedAt:captured?new Date(captured+':00+08:00').toISOString():null,notes}));
       const {snapshot}=await call<{snapshot:Meta}>('',{method:'POST',body:data});
       setFile(null);setPreview([]);setReviewed(false);setCaptured('');setNotes('');setOffset(0);setVersion(v=>v+1);
-      setMessage('Snapshot saved. Original XLSX and upload time retained.');
+      setMessage('Snapshot saved. Original file and upload time retained.');
       const result=await call<{snapshot:Snapshot}>('/'+snapshot.id);setCurrent(result.snapshot);setPage(0);setJob('');
     }catch(e){setError(e instanceof Error?e.message:'Unable to save snapshot');}
     finally{setBusy(false);}
@@ -90,8 +90,8 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
   return <div className="member-growth">
     <header className="roster-top"><div><span className="roster-eyebrow">GUILD COMMAND CENTER / GROWTH</span><h1>Member Growth</h1><p>Upload roster exports, preserve dated snapshots and compare Gear Score progress.</p></div><span className="roster-server-pill">Shared snapshots</span></header>
     {error&&<p className="roster-error" role="alert">{error}</p>}{message&&<p className="roster-success" role="status">{message}</p>}
-    <section className="roster-card"><h2>Import member snapshot</h2><p className="roster-note">One Members worksheet, native headers, XLSX up to 2 MiB. Online Status is ignored. This does not modify the Member Registry or verified weekly GR.</p>
-      <label className="roster-field">Workbook<input type="file" accept=".xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void load(f);}}/></label>
+    <section className="roster-card"><h2>Import member snapshot</h2><p className="roster-note">CSV with native headers or XLSX with one Members worksheet, up to 2 MiB. Online Status is ignored. This does not modify the Member Registry or verified weekly GR.</p>
+      <label className="roster-field">CSV or Excel file<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void load(f);}}/></label>
       {file&&<><p>{file.name} · {preview.length} recorded members</p><div className="member-growth-controls">
         <label className="roster-field">Captured date & time (Manila, optional)<input type="datetime-local" value={captured} disabled={busy} onChange={e=>{setCaptured(e.target.value);setReviewed(false);}}/></label>
         <label className="roster-field">Comments (optional)<textarea maxLength={2000} value={notes} disabled={busy} onChange={e=>setNotes(e.target.value)}/></label></div>
@@ -107,7 +107,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
     </section>
     {current&&<section className="roster-card">
       <h2>Member growth comparison</h2><p>Selected: {current.originalName} · uploaded {date(current.createdAt)}{current.capturedAt?' · captured '+date(current.capturedAt):''}</p>
-      {current.notes&&<p>{current.notes}</p>}<a href={root+'/'+current.id+'/file'}>Download original XLSX</a>
+      {current.notes&&<p>{current.notes}</p>}<a href={root+'/'+current.id+'/file'}>Download original file</a>
       {baseline?<div className="roster-row-actions"><span>Baseline: {baseline.originalName} · {date(baseline.capturedAt??baseline.createdAt)}</span><button onClick={()=>{setBaseline(null);setPage(0);setJob('');}}>Clear baseline</button></div>:<p className="roster-note">Choose a baseline to calculate growth. Without one, only recorded Gear Score is shown.</p>}
       {baseline&&(new Date(baseline.capturedAt??baseline.createdAt)>=new Date(current.capturedAt??current.createdAt))&&<p className="roster-note">The baseline is not earlier than the selected snapshot. Deltas are selected minus baseline, not necessarily forward growth.</p>}
       <div className="roster-kpis"><div><small>Recorded members</small><strong>{rows.length}</strong></div><div><small>Average Gear Score (rounded down)</small><strong>{average===null?'—':average.toLocaleString('en-US')}</strong><span>{known.length}/{rows.length} known</span></div><div><small>Comparable players</small><strong>{baseline?matched.length:'—'}</strong><span>{baseline?matched.filter(r=>r.delta!>0).length+' increased · '+matched.filter(r=>r.delta!<0).length+' decreased':'Choose baseline'}</span></div></div>

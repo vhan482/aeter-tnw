@@ -1,3 +1,4 @@
+import {parseCsv,supportedExportName,isCsvName} from './native-csv';
 // Native scoreboard preview only. Never saves records or resolves identities.
 export const exportHeaders=['Guild','Player','Job','Kill','Assist','Player Damage','Building Damage','Heal','Endure','Deaths','Revive','Monster','Flag Repair','Boss Kill','Boss Damage'] as const;
 export type ExportMetric=typeof exportHeaders[number] extends infer T ? Exclude<T,'Guild'|'Player'|'Job'> : never;
@@ -75,8 +76,33 @@ export function parseExportRows(field:ExportBattlefield,rows:unknown[][],reviewN
   if(!result.length)throw new Error(field+': no player rows');
   return result;
 }
+
+function validateLeagueRows(result:ExportRow[]):ExportRow[]{
+  if(workbookAnomalies(result).length>MAX_ANOMALIES)throw new Error('Too many unusual values; check the original export');
+  const guilds=new Set(result.map(r=>r.guild));
+  if(guilds.size!==2||!guilds.has('Aeternum'))throw new Error('Expected Aeternum and exactly one opponent guild');
+  for(const field of ['MAIN','SUB'] as const)if(new Set(result.filter(r=>r.field===field).map(r=>r.guild)).size!==2)throw new Error(field+': both guilds must be present');
+  return result;
+}
+export function parseLeagueCsv(bytes:Uint8Array):ExportRow[]{
+  const cells=parseCsv(bytes,2*MAX_ROWS+1,16);
+  const header=cells[0]??[];
+  if(header.length!==16||header[0]!=='Battlefield'||exportHeaders.some((h,i)=>header[i+1]!==h))throw Error('League CSV requires Battlefield followed by the exact 15 export columns');
+  const groups:{MAIN:unknown[][];SUB:unknown[][]}={MAIN:[[...exportHeaders]],SUB:[[...exportHeaders]]};
+  const indices:{MAIN:number[];SUB:number[]}={MAIN:[1],SUB:[1]};
+  for(let i=1;i<cells.length;i++){
+    const record=cells[i];if(record.every(v=>v===''))continue;
+    const field=record[0].trim().toUpperCase();
+    if(field!=='MAIN'&&field!=='SUB')throw Error('CSV record '+(i+1)+': Battlefield must be MAIN or SUB');
+    if(record.length!==16)throw Error('CSV record '+(i+1)+': expected 16 columns, including blank metrics');
+    groups[field].push(record.slice(1));indices[field].push(i+1);
+  }
+  const result=(['MAIN','SUB'] as const).flatMap(field=>parseExportRows(field,groups[field],true).map(r=>({...r,row:indices[field][r.row-1]})));
+  return validateLeagueRows(result);
+}
 export async function readLeagueExport(file:File):Promise<ExportRow[]>{
-  if(!/\.xlsx$/i.test(file.name)||file.size===0||file.size>MAX_BYTES)throw new Error('Select a nonempty XLSX file up to 2 MB');
+  if(!supportedExportName(file.name)||file.size===0||file.size>MAX_BYTES)throw new Error('Select a nonempty CSV or XLSX file up to 2 MiB');
+  if(isCsvName(file.name))return parseLeagueCsv(new Uint8Array(await file.arrayBuffer()));
   const {default:ExcelJS}=await import('exceljs');
   const wb=new ExcelJS.Workbook();
   await wb.xlsx.load((await file.arrayBuffer()) as unknown as Parameters<typeof wb.xlsx.load>[0]);
@@ -88,11 +114,7 @@ export async function readLeagueExport(file:File):Promise<ExportRow[]>{
     for(let i=1;i<=sheet.rowCount;i++)rows.push(Array.from({length:15},(_,j)=>sheet.getRow(i).getCell(j+1).value));
     result.push(...parseExportRows(field,rows,true));
   }
-  if(workbookAnomalies(result).length>MAX_ANOMALIES)throw new Error('Too many unusual values; check the original export');
-  const guilds=new Set(result.map(r=>r.guild));
-  if(guilds.size!==2||!guilds.has('Aeternum'))throw new Error('Expected Aeternum and exactly one opponent guild');
-  for(const field of ['MAIN','SUB'] as const)if(new Set(result.filter(r=>r.field===field).map(r=>r.guild)).size!==2)throw new Error(field+': both guilds must be present');
-  return result;
+  return validateLeagueRows(result);
 }
 export function lineup(rows:ExportRow[],field:ExportBattlefield|'ALL',opponent:string){
   const scope=rows.filter(r=>(field==='ALL'||r.field===field)&&(r.guild==='Aeternum'||r.guild===opponent));

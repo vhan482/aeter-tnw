@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — CSV intake and unified Members navigation
+
+PR24 deployed: build, migrations 12/12, API and frontend verified; branch/main CI passed. User requests CSV support for both member and League exports and notes redundant member navigation. Add UTF-8 comma CSV (BOM supported) with existing XLSX paths unchanged. League combined CSV first column Battlefield then existing 15 columns; both fields/guilds required, source record number retained (max 2001). Saved original format/bytes preserved. Single Members navigation, default growth and secondary registry/verified GR view; no data migration or canonical identity merge. Binary XLS unsupported. CI/browser acceptance pending.
+
+
 ## December 8 — member change reconciliation
 
 User requests explicit new/left/renamed toggles. Add chronological pair-scoped reviewed decisions with one-to-one unmatched rename links, new/left confirmation, undo and membership filter. Append-only version history with officer/time, optimistic concurrent-edit conflict. Zero GR excluded from growth as unknown; raw source unchanged. No canonical roster status/name changes, no automatic alias transitivity. Migration 0011; CI/browser acceptance pending.

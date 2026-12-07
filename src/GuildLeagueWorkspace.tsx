@@ -22,7 +22,7 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
     <header className="phase-header">
       <span className="roster-eyebrow">GUILD COMMAND CENTER / PERFORMANCE</span>
       <h1>Guild League</h1>
-      <p>Upload native Main/Sub XLSX exports, save shared match records, and review class and individual performance.</p>
+      <p>Upload Main/Sub XLSX or combined CSV exports, save shared match records, and review class and individual performance.</p>
     </header>
     {error&&<div className="roster-card"><p className="phase-error" role="alert">{error}</p><button type="button" onClick={()=>setRefreshKey(v=>v+1)}>Retry match list</button></div>}
     <LeagueExportPreview matches={matches} onExpired={onExpired}

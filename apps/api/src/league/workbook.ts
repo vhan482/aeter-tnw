@@ -1,3 +1,4 @@
+import {parseCsv,supportedExportName,isCsvName} from '../ops/native-csv.js';
 import ExcelJS from 'exceljs';
 import {inflateRawSync} from 'node:zlib';
 // Native scoreboard validation; parsing does not resolve internal identities.
@@ -129,7 +130,33 @@ export function checkWorkbookZip(data:Buffer){
   }
   if(p!==e||!names.has('[Content_Types].xml')||!names.has('xl/workbook.xml'))bad();
 }
-export async function parseWorkbook(data:Buffer):Promise<ExportRow[]>{
+
+function validateLeagueRows(result:ExportRow[]):ExportRow[]{
+  if(workbookAnomalies(result).length>MAX_ANOMALIES)throw new Error('Too many unusual values; check the original export');
+  const guilds=new Set(result.map(r=>r.guild));
+  if(guilds.size!==2||!guilds.has('Aeternum'))throw new Error('Expected Aeternum and exactly one opponent guild');
+  for(const field of ['MAIN','SUB'] as const)if(new Set(result.filter(r=>r.field===field).map(r=>r.guild)).size!==2)throw new Error(field+': both guilds must be present');
+  return result;
+}
+export function parseLeagueCsv(bytes:Uint8Array):ExportRow[]{
+  const cells=parseCsv(bytes,2*MAX_ROWS+1,16);
+  const header=cells[0]??[];
+  if(header.length!==16||header[0]!=='Battlefield'||exportHeaders.some((h,i)=>header[i+1]!==h))throw Error('League CSV requires Battlefield followed by the exact 15 export columns');
+  const groups:{MAIN:unknown[][];SUB:unknown[][]}={MAIN:[[...exportHeaders]],SUB:[[...exportHeaders]]};
+  const indices:{MAIN:number[];SUB:number[]}={MAIN:[1],SUB:[1]};
+  for(let i=1;i<cells.length;i++){
+    const record=cells[i];if(record.every(v=>v===''))continue;
+    const field=record[0].trim().toUpperCase();
+    if(field!=='MAIN'&&field!=='SUB')throw Error('CSV record '+(i+1)+': Battlefield must be MAIN or SUB');
+    if(record.length!==16)throw Error('CSV record '+(i+1)+': expected 16 columns, including blank metrics');
+    groups[field].push(record.slice(1));indices[field].push(i+1);
+  }
+  const result=(['MAIN','SUB'] as const).flatMap(field=>parseExportRows(field,groups[field],true).map(r=>({...r,row:indices[field][r.row-1]})));
+  return validateLeagueRows(result);
+}
+export async function parseWorkbook(data:Buffer,filename='league.xlsx'):Promise<ExportRow[]>{
+  if(!supportedExportName(filename))throw Error('Use CSV or XLSX');
+  if(isCsvName(filename))return parseLeagueCsv(data);
   checkWorkbookZip(data);
   const wb=new ExcelJS.Workbook();
   await wb.xlsx.load(data as unknown as Parameters<typeof wb.xlsx.load>[0]);
@@ -141,9 +168,5 @@ export async function parseWorkbook(data:Buffer):Promise<ExportRow[]>{
     for(let i=1;i<=sheet.rowCount;i++)rows.push(Array.from({length:15},(_,j)=>sheet.getRow(i).getCell(j+1).value));
     result.push(...parseExportRows(field,rows,true));
   }
-  if(workbookAnomalies(result).length>MAX_ANOMALIES)throw new Error('Too many unusual values; check the original export');
-  const guilds=new Set(result.map(r=>r.guild));
-  if(guilds.size!==2||!guilds.has('Aeternum'))throw new Error('Expected Aeternum and exactly one opponent guild');
-  for(const field of ['MAIN','SUB'] as const)if(new Set(result.filter(r=>r.field===field).map(r=>r.guild)).size!==2)throw new Error(field+': both guilds must be present');
-  return result;
+  return validateLeagueRows(result);
 }

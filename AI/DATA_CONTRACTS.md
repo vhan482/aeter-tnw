@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## CSV source support
+
+Member CSV uses native headers; League CSV first column Battlefield (MAIN/SUB, case-insensitive), then exact existing 15 headers. UTF-8 with optional BOM, comma delimiters, quoted fields and CRLF/LF; max 2 MiB, 1,000 member rows or 1,000 League rows per field and at most 2,000 total. CSV row refers to logical record index including header, not physical line when quoted newlines occur. Same numeric/identity/anomaly validation; no formula evaluation. Original bytes and extension retained; authenticated download returns correct format. Exact byte hash duplicates and League one-import-per-match constraint unchanged. Different encodings not semantic duplicates. No `.xls` support.
+
+
 ## Member snapshot reconciliation
 
 member_snapshot_reviews stores append-only pair-scoped versioned JSONB resolutions {kind:new|left|rename,previous:string|null,current:string|null}, reviewer/time and snapshot FKs. GET/POST /roster-snapshots/:id/comparisons/:baselineId; POST expected version and one change (including clear). Server validates unmatched source names, chronological pair, one-to-one rename; unique pair/version prevents concurrent lost edits. Current minus baseline uses confirmed rename or exact name; zero/blank GR unknown for calculations, raw stays unchanged. No inferred new/left or global identity merge.

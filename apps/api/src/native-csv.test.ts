@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {parseCsv} from './ops/native-csv.js';
+import {parseCsv as browserCsv} from '../../../src/lib/native-csv.ts';
+import {memberHeaders,parseMemberCsv as browserMembers} from '../../../src/lib/member-export.ts';
+import {parseMemberWorkbook} from './roster/workbook.js';
+import {exportHeaders,parseLeagueCsv as browserLeague,workbookAnomalies} from '../../../src/lib/league-export.ts';
+import {parseWorkbook,resolveAnomalies} from './league/workbook.js';
+const bytes=(s:string)=>Buffer.from(s,'utf8');
+const encode=(rows:unknown[][])=>bytes('\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n')+'\r\n');
+test('CSV parser preserves quoted commas, escaped quotes, Unicode, blanks and multiline fields',()=>{
+  const data=bytes('\uFEFFa,b,c\r\n"試験,α","a""b",\r\n"line\nbreak",x,y\n');
+  const expected=[['a','b','c'],['試験,α','a"b',''],['line\nbreak','x','y']];
+  assert.deepEqual(parseCsv(data,3,3),expected);
+  assert.deepEqual(browserCsv(data,3,3),expected);
+  for(const bad of ['a,"unterminated','a,"x"oops','a,un"quoted','a,\0b'])assert.throws(()=>parseCsv(bytes(bad),10,3));
+  assert.throws(()=>parseCsv(Buffer.from([0xff,0xfe]),10,3));
+  assert.throws(()=>parseCsv(bytes('a,b,c,d'),10,3));
+  assert.throws(()=>parseCsv(bytes('a\nb'),1,3));
+});
+test('Member CSV matches browser and server, ignores status and retains zero/null distinctions',async()=>{
+  const data=encode([[...memberHeaders,'Online Status'],[1,'試験, α',95,'Creator','A "title"','Male','Member',75000,0,3,10,'Online'],[2,'Beta',95,'Creator','','Male','Member',null,0,0,0,'Offline']]);
+  const rows=await parseMemberWorkbook(data,'ROSTER.CSV');
+  assert.deepEqual(rows,browserMembers(data));
+  assert.equal(rows[0].player,'試験, α');assert.equal(rows[0].weekly,0);assert.equal(rows[1].gearScore,null);assert.ok(!('onlineStatus' in rows[0]));
+  await assert.rejects(parseMemberWorkbook(data,'wrong.xlsx'));
+  await assert.rejects(parseMemberWorkbook(data,'old.xls'));
+  const duplicate=encode([[...memberHeaders],[1,'A',1,'Creator','','','','5',0,0,0],[2,'A',1,'Creator','','','','6',0,0,0]]);
+  await assert.rejects(parseMemberWorkbook(duplicate,'bad.csv'),/duplicate/);
+});
+const leagueRow=(field:string,guild:string,player:string,damage:string|number)=>[field,guild,player,'Creator',1,2,damage,0,0,0,0,0,0,0,0,''];
+test('League CSV retains source record numbers, both fields and anomaly decisions',async()=>{
+ const data=encode([['Battlefield',...exportHeaders],leagueRow('MAIN','Aeternum','Alpha',-2126311329),leagueRow('SUB','Aeternum','Alpha',123),leagueRow('MAIN','Opponent','Beta',456),leagueRow('SUB','Opponent','Beta',789)]);
+ const rows=await parseWorkbook(data,'league.csv');
+ assert.deepEqual(rows,browserLeague(data));
+ assert.deepEqual(rows.map(r=>[r.field,r.row]),[['MAIN',2],['MAIN',4],['SUB',3],['SUB',5]]);
+ assert.equal(rows[0].metrics['Boss Damage'],null);
+ const [anomaly]=workbookAnomalies(rows);assert.equal(anomaly.key,'MAIN:2:Player Damage');
+ assert.equal(resolveAnomalies(rows,{[anomaly.key]:'recover'})[0].metrics['Player Damage'],2168655967);
+ const single=encode([['Battlefield',...exportHeaders],leagueRow('MAIN','Aeternum','A',1),leagueRow('MAIN','Opponent','B',2)]);
+ await assert.rejects(parseWorkbook(single,'bad.csv'));
+ await assert.rejects(parseWorkbook(encode([[...exportHeaders],leagueRow('MAIN','Aeternum','A',1).slice(1)]),'bad.csv'),/Battlefield/);
+ await assert.rejects(parseWorkbook(encode([['Battlefield',...exportHeaders],leagueRow('SIDE','Aeternum','A',1)]),'bad.csv'),/Battlefield/);
+ await assert.rejects(parseWorkbook(encode([['Battlefield',...exportHeaders],leagueRow('MAIN','Aeternum','A','=1+1')]),'bad.csv'),/integer/);
+});
