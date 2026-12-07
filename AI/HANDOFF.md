@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — member change reconciliation
+
+User requests explicit new/left/renamed toggles. Add chronological pair-scoped reviewed decisions with one-to-one unmatched rename links, new/left confirmation, undo and membership filter. Append-only version history with officer/time, optimistic concurrent-edit conflict. Zero GR excluded from growth as unknown; raw source unchanged. No canonical roster status/name changes, no automatic alias transitivity. Migration 0011; CI/browser acceptance pending.
+
+
 ## December 8 — member export snapshots
 
 User provided private native roster CSV, requested XLSX upload/history and GR growth; Online Status excluded. New independent Member Growth workspace with reviewed immutable XLSX source, optional capture time, server upload time, uploader, notes, duplicate hash prevention, exact-name comparisons and delta/percentage, no mutation of existing registry or weekly GR. Id is source ordinal, no inferred rename. Migration 0010 required. No real data committed. CI and live acceptance pending.

@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {readMemberWorkbook,compareMemberSnapshots,type MemberExportRow} from './lib/member-export';
+import {readMemberWorkbook,compareMemberSnapshots,knownGearScore,type MemberExportRow,type Resolution,type ResolutionChange} from './lib/member-export';
+import {MemberChangeReview} from './MemberChangeReview';
 import './member-growth.css';
 type Meta={id:string;originalName:string;rowCount:number;createdAt:string;capturedAt:string|null;notes:string|null;uploader:string|null};
 type Snapshot=Meta&{rows:MemberExportRow[]};
@@ -14,6 +15,29 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
   const [history,setHistory]=useState<Meta[]>([]),[offset,setOffset]=useState(0),[more,setMore]=useState(false),[version,setVersion]=useState(0);
   const [current,setCurrent]=useState<Snapshot|null>(null),[baseline,setBaseline]=useState<Snapshot|null>(null);
   const [query,setQuery]=useState(''),[job,setJob]=useState(''),[sort,setSort]=useState('gear'),[page,setPage]=useState(0);
+  const [status,setStatus]=useState('all');
+  const [reviewState,setReviewState]=useState<{key:string;version:number;resolutions:Resolution[];ready:boolean}>({key:'',version:0,resolutions:[],ready:false});
+  const [reviewReload,setReviewReload]=useState(0),[reviewError,setReviewError]=useState('');
+  const pairKey=current&&baseline&&current.id!==baseline.id?current.id+'/comparisons/'+baseline.id:'';
+  const chronological=!!current&&!!baseline&&new Date(baseline.capturedAt??baseline.createdAt)<new Date(current.capturedAt??current.createdAt);
+  const reviewReady=reviewState.key===pairKey&&reviewState.ready&&!!pairKey;
+  useEffect(()=>{
+    let cancelled=false;setReviewError('');setStatus('all');setPage(0);
+    setReviewState({key:pairKey,version:0,resolutions:[],ready:false});
+    if(!pairKey)return;
+    void call<{review:{version:number;resolutions:Resolution[]}}>('/'+pairKey).then(({review})=>{if(!cancelled)setReviewState({key:pairKey,...review,ready:true});})
+      .catch(e=>{if(!cancelled)setReviewError(e instanceof Error?e.message:'Unable to load membership decisions');});
+    return ()=>{cancelled=true;};
+  },[pairKey,reviewReload,onExpired]);
+  async function resolve(change:ResolutionChange){
+    if(!reviewReady||!chronological||busy)return;
+    setBusy(true);setReviewError('');
+    try{
+      const {review}=await call<{review:{version:number;resolutions:Resolution[]}}>('/'+pairKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...change,version:reviewState.version})});
+      setReviewState({key:pairKey,...review,ready:true});setPage(0);
+    }catch(e){setReviewError(e instanceof Error?e.message:'Unable to save decision');}
+    finally{setBusy(false);}
+  }
   const seq=useRef(0);
   async function call<T>(path:string,init:RequestInit={}):Promise<T>{
     const response=await fetch(root+path,{credentials:'same-origin',cache:'no-store',...init});
@@ -53,14 +77,14 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
     finally{setBusy(false);}
   }
   const rows=current?.rows??[];
-  const compared=useMemo(()=>compareMemberSnapshots(current?.rows??[],baseline?.rows??[]),[current,baseline]);
+  const compared=useMemo(()=>compareMemberSnapshots(current?.rows??[],baseline?.rows??[],reviewReady?reviewState.resolutions:[]),[current,baseline,reviewReady,reviewState.resolutions]);
   const jobs=useMemo(()=>[...new Set(compared.map(r=>r.current?.job??r.previous?.job).filter((x):x is string=>!!x))].sort(),[compared]);
-  const filtered=compared.filter(r=>(!query.trim()||r.player.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(!job||(r.current?.job??r.previous?.job)===job)).sort((a,b)=>{
+  const filtered=compared.filter(r=>(status==='all'||r.status===status)&&(!query.trim()||r.player.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(!job||(r.current?.job??r.previous?.job)===job)).sort((a,b)=>{
     if(sort==='name')return a.player.localeCompare(b.player);
-    const av=sort==='growth'?a.delta:a.current?.gearScore??null,bv=sort==='growth'?b.delta:b.current?.gearScore??null;
+    const av=sort==='growth'?a.delta:knownGearScore(a.current),bv=sort==='growth'?b.delta:knownGearScore(b.current);
     return av===null?bv===null?a.player.localeCompare(b.player):1:bv===null?-1:bv-av||a.player.localeCompare(b.player);
   });
-  const known=rows.filter(r=>r.gearScore!==null),matched=compared.filter(r=>r.delta!==null);
+  const known=rows.filter(r=>knownGearScore(r)!==null),matched=compared.filter(r=>r.delta!==null);
   const currentPage=Math.min(page,Math.max(0,Math.ceil(filtered.length/25)-1));
   const average=known.length?known.reduce((s,r)=>s+BigInt(r.gearScore!),0n)/BigInt(known.length):null;
   return <div className="member-growth">
@@ -88,8 +112,13 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
       {baseline&&(new Date(baseline.capturedAt??baseline.createdAt)>=new Date(current.capturedAt??current.createdAt))&&<p className="roster-note">The baseline is not earlier than the selected snapshot. Deltas are selected minus baseline, not necessarily forward growth.</p>}
       <div className="roster-kpis"><div><small>Recorded members</small><strong>{rows.length}</strong></div><div><small>Average Gear Score (rounded down)</small><strong>{average===null?'—':average.toLocaleString('en-US')}</strong><span>{known.length}/{rows.length} known</span></div><div><small>Comparable players</small><strong>{baseline?matched.length:'—'}</strong><span>{baseline?matched.filter(r=>r.delta!>0).length+' increased · '+matched.filter(r=>r.delta!<0).length+' decreased':'Choose baseline'}</span></div></div>
       <div className="member-growth-controls"><label className="roster-field">Search player<input value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label><label className="roster-field">Class<select value={job} onChange={e=>{setJob(e.target.value);setPage(0);}}><option value="">All classes</option>{jobs.map(j=><option key={j}>{j}</option>)}</select></label><label className="roster-field">Sort<select value={sort} onChange={e=>{setSort(e.target.value);setPage(0);}}><option value="gear">Highest Gear Score</option><option value="growth">Largest GR change</option><option value="name">Player name</option></select></label></div>
-      <p className="roster-note">Exact character name matches only; renamed characters are not inferred. Missing players are not treated as zero or as having left the guild.</p>
-      <div className="roster-table-wrap"><table><thead><tr><th>Player</th><th>Class</th><th>Level</th><th>Gear Score</th>{baseline&&<><th>Baseline GR</th><th>Change</th><th>Change %</th></>}<th>Weekly</th><th>Weekly Contribution</th><th>Total Contribution</th></tr></thead><tbody>{filtered.slice(currentPage*25,(currentPage+1)*25).map(r=><tr key={r.player}><td><strong>{r.player}</strong>{baseline&&!r.current&&<small>Not recorded in selected snapshot</small>}{baseline&&r.current&&!r.previous&&<small>Not recorded in baseline</small>}</td><td>{r.current?.job??r.previous?.job??'—'}</td><td>{fmt(r.current?.level)}</td><td>{fmt(r.current?.gearScore)}</td>{baseline&&<><td>{fmt(r.previous?.gearScore)}</td><td className={r.delta===null?'':r.delta>0?'growth-positive':r.delta<0?'growth-negative':''}>{signed(r.delta)}</td><td>{r.percent===null?'—':(r.percent>0?'+':'')+r.percent.toFixed(2)+'%'}</td></>}<td>{fmt(r.current?.weekly)}</td><td>{fmt(r.current?.weeklyContribution)}</td><td>{fmt(r.current?.totalContribution)}</td></tr>)}</tbody></table></div>
+      {baseline&&<><div className="member-growth-controls"><label className="roster-field">Membership filter<select value={status} disabled={!reviewReady&&!!pairKey} onChange={e=>{setStatus(e.target.value);setPage(0);}}><option value="all">All players</option>{[['continuing','Continuing'],['new','New members'],['left','Left guild'],['renamed','Name changed'],['unreviewed','Needs review']].map(([v,label])=><option value={v} key={v}>{label} ({compared.filter(r=>r.status===v).length})</option>)}</select></label></div>
+      {pairKey&&<button type="button" disabled={busy} onClick={()=>setReviewReload(v=>v+1)}>Refresh membership decisions</button>}
+      {reviewError&&<p role="alert" className="roster-error">{reviewError}</p>}
+      {pairKey&&!reviewReady&&<p className="roster-note">Membership decisions unavailable until loaded. Comparisons below use exact names only.</p>}
+      {reviewReady&&chronological&&<MemberChangeReview key={pairKey} current={rows} baseline={baseline.rows} resolutions={reviewState.resolutions} disabled={busy} onChange={change=>void resolve(change)}/>}</>}
+      <p className="roster-note">Exact names and confirmed name changes only. Zero or missing Gear Score is unknown for growth; source values remain unchanged. Missing players are not treated as having left the guild until confirmed.</p>
+      <div className="roster-table-wrap"><table><thead><tr><th>Player</th><th>Class</th><th>Level</th><th>Gear Score</th>{baseline&&<><th>Baseline GR</th><th>Change</th><th>Change %</th></>}<th>Weekly</th><th>Weekly Contribution</th><th>Total Contribution</th></tr></thead><tbody>{filtered.slice(currentPage*25,(currentPage+1)*25).map(r=><tr key={r.player}><td><strong>{r.player}</strong>{baseline&&<small>{r.status==='renamed'?'Name changed from '+r.previous?.player:r.status==='new'?'New member':r.status==='left'?'Left guild':r.status==='continuing'?'Continuing':'Needs review'}</small>}{baseline&&!r.current&&<small>Not recorded in selected snapshot</small>}{baseline&&r.current&&!r.previous&&<small>Not recorded in baseline</small>}</td><td>{r.current?.job??r.previous?.job??'—'}</td><td>{fmt(r.current?.level)}</td><td>{fmt(knownGearScore(r.current))}</td>{baseline&&<><td>{fmt(knownGearScore(r.previous))}</td><td className={r.delta===null?'':r.delta>0?'growth-positive':r.delta<0?'growth-negative':''}>{signed(r.delta)}</td><td>{r.percent===null?'—':(r.percent>0?'+':'')+r.percent.toFixed(2)+'%'}</td></>}<td>{fmt(r.current?.weekly)}</td><td>{fmt(r.current?.weeklyContribution)}</td><td>{fmt(r.current?.totalContribution)}</td></tr>)}</tbody></table></div>
       <div className="roster-row-actions"><button disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Previous</button><span>{filtered.length?currentPage*25+1:0}–{Math.min(filtered.length,(currentPage+1)*25)} of {filtered.length}</span><button disabled={(currentPage+1)*25>=filtered.length} onClick={()=>setPage(currentPage+1)}>Next</button></div>
     </section>}
   </div>;

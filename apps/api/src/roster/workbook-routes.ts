@@ -3,14 +3,14 @@ import type pg from 'pg';
 import {createHash} from 'node:crypto';
 import {statfs} from 'node:fs/promises';
 import {basename} from 'node:path';
-import {eq,desc} from 'drizzle-orm';
+import {and,eq,desc,inArray} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import multer from 'multer';
 import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
-import {memberWorkbookImports as imports,officerAccounts} from '../db/schema.js';
+import {memberWorkbookImports as imports,memberSnapshotReviews as reviews,officerAccounts} from '../db/schema.js';
 import {actor,invalid,notFound,noStore,wrap,handleConstraint,type Guards} from '../ops/common.js';
-import {parseMemberWorkbook} from './workbook.js';
+import {parseMemberWorkbook,applyResolution} from './workbook.js';
 import {MAX_WORKBOOK_BYTES} from '../league/workbook.js';
 const base='/api/management/roster-snapshots';
 const uuid=z.string().uuid();
@@ -36,6 +36,41 @@ export function registerMemberWorkbookRoutes(app:Express,pool:pg.Pool,guards:Gua
     const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
     const [record]=await db.select({...meta,rows:imports.rows,uploader:officerAccounts.displayName}).from(imports).leftJoin(officerAccounts,eq(imports.uploadedBy,officerAccounts.id)).where(eq(imports.id,id.data)).limit(1);
     if(!record){notFound(res);return;}res.json({snapshot:record});
+  }));
+  const reviewPath=base+'/:id/comparisons/:baselineId';
+  const pairSchema=z.object({id:uuid,baselineId:uuid}).refine(p=>p.id!==p.baselineId);
+  async function loadPair(id:string,baselineId:string){
+    const records=await db.select({id:imports.id,rows:imports.rows,capturedAt:imports.capturedAt,createdAt:imports.createdAt}).from(imports).where(inArray(imports.id,[id,baselineId]));
+    return {current:records.find(r=>r.id===id),baseline:records.find(r=>r.id===baselineId)};
+  }
+  async function latestReview(id:string,baselineId:string){
+    const [r]=await db.select({version:reviews.version,resolutions:reviews.resolutions,reviewedBy:reviews.reviewedBy,createdAt:reviews.createdAt}).from(reviews)
+      .where(and(eq(reviews.currentId,id),eq(reviews.baselineId,baselineId))).orderBy(desc(reviews.version)).limit(1);
+    return r??{version:0,resolutions:[],reviewedBy:null,createdAt:null};
+  }
+  app.get(reviewPath,wrap(async(req,res)=>{
+    const p=pairSchema.safeParse(req.params);if(!p.success){invalid(res);return;}
+    const {id,baselineId}=p.data;
+    const pair=await loadPair(id,baselineId);
+    if(!pair.current||!pair.baseline){notFound(res);return;}
+    res.json({review:await latestReview(id,baselineId)});
+  }));
+  app.post(reviewPath,guards.csrf,wrap(async(req,res)=>{
+    const p=pairSchema.safeParse(req.params),b=z.object({version:z.number().int().min(0).max(2147483646),kind:z.enum(['new','left','rename','clear']),previous:z.string().min(1).max(128).nullable(),current:z.string().min(1).max(128).nullable()}).strict().safeParse(req.body);
+    if(!p.success||!b.success){invalid(res);return;}
+    const {id,baselineId}=p.data,{version,...change}=b.data;
+    const pair=await loadPair(id,baselineId);
+    if(!pair.current||!pair.baseline){notFound(res);return;}
+    if((pair.baseline.capturedAt??pair.baseline.createdAt)>=(pair.current.capturedAt??pair.current.createdAt)){res.status(422).json({error:'Choose an earlier baseline to review member changes'});return;}
+    const prior=await latestReview(id,baselineId);
+    if(prior.version!==version){res.status(409).json({error:'Another officer updated this comparison. Refresh decisions before editing.'});return;}
+    let resolutions:ReturnType<typeof applyResolution>;
+    try{resolutions=applyResolution(pair.current.rows,pair.baseline.rows,prior.resolutions,change);}
+    catch{res.status(422).json({error:'Invalid membership decision. Use unmatched names and undo an existing rename before linking another.'});return;}
+    try{
+      const [review]=await db.insert(reviews).values({currentId:id,baselineId,version:version+1,resolutions,reviewedBy:actor(res).id}).returning({version:reviews.version,resolutions:reviews.resolutions,reviewedBy:reviews.reviewedBy,createdAt:reviews.createdAt});
+      res.status(201).json({review});
+    }catch(e){if(!handleConstraint(e,res))throw e;}
   }));
   app.get(base+'/:id/file',wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}

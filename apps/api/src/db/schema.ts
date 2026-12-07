@@ -1,4 +1,4 @@
-import type {MemberExportRow} from '../roster/workbook.js';
+import type {MemberExportRow,Resolution} from '../roster/workbook.js';
 import type {ExportRow} from '../league/workbook.js';
 import { customType, boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -366,3 +366,14 @@ export const memberWorkbookImports=pgTable('member_workbook_imports',{
   uploadedBy:uuid('uploaded_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
   createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
 },table=>[uniqueIndex('member_workbook_sha_uidx').on(table.sha256)]);
+
+/** Append-only officer decisions for a specific chronological snapshot pair. */
+export const memberSnapshotReviews=pgTable('member_snapshot_reviews',{
+  id:uuid('id').primaryKey().defaultRandom(),
+  currentId:uuid('current_id').notNull().references(()=>memberWorkbookImports.id,{onDelete:'restrict'}),
+  baselineId:uuid('baseline_id').notNull().references(()=>memberWorkbookImports.id,{onDelete:'restrict'}),
+  version:integer('version').notNull(),
+  resolutions:jsonb('resolutions').$type<Resolution[]>().notNull(),
+  reviewedBy:uuid('reviewed_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
+  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
+},table=>[uniqueIndex('member_snapshot_review_version_uidx').on(table.currentId,table.baselineId,table.version)]);

@@ -78,6 +78,13 @@
       "when": 1796724000000,
       "tag": "0010_member_workbook_imports",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796727600000,
+      "tag": "0011_member_snapshot_reviews",
+      "breakpoints": true
     }
   ]
 }

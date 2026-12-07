@@ -40,12 +40,34 @@ export async function readMemberWorkbook(file:File){
   if(wb.worksheets.length!==1||!sheet||sheet.rowCount>MAX_MEMBER_ROWS+1||![11,12].includes(sheet.columnCount))throw Error('Expected one Members worksheet with 11 or 12 columns');
   return parseMemberRows(Array.from({length:sheet.rowCount},(_,i)=>Array.from({length:sheet.columnCount},(_,j)=>sheet.getRow(i+1).getCell(j+1).value)));
 }
-export function compareMemberSnapshots(current:MemberExportRow[],baseline:MemberExportRow[]){
+
+export type Resolution={kind:'new'|'left'|'rename';previous:string|null;current:string|null};
+export type ResolutionChange={kind:Resolution['kind']|'clear';previous:string|null;current:string|null};
+export type MemberChangeStatus='continuing'|'unreviewed'|'new'|'left'|'renamed';
+export const knownGearScore=(row:MemberExportRow|null|undefined)=>row?.gearScore!=null&&row.gearScore>0?row.gearScore:null;
+export function applyResolution(current:MemberExportRow[],baseline:MemberExportRow[],existing:Resolution[],change:ResolutionChange):Resolution[]{
+  const now=new Set(current.map(r=>r.player)),before=new Set(baseline.map(r=>r.player));
+  const oldValid=change.previous!==null&&before.has(change.previous)&&!now.has(change.previous);
+  const newValid=change.current!==null&&now.has(change.current)&&!before.has(change.current);
+  if(change.kind==='clear'){
+    if(!existing.some(r=>r.previous===change.previous&&r.current===change.current))throw Error('Decision no longer exists');
+    return existing.filter(r=>r.previous!==change.previous||r.current!==change.current);
+  }
+  if(!((change.kind==='new'&&newValid&&change.previous===null)||(change.kind==='left'&&oldValid&&change.current===null)||(change.kind==='rename'&&oldValid&&newValid)))throw Error('Select unmatched names from the two snapshots');
+  const overlaps=(r:Resolution)=>(change.previous!==null&&r.previous===change.previous)||(change.current!==null&&r.current===change.current);
+  if(existing.some(r=>overlaps(r)&&r.kind==='rename'&&(r.previous!==change.previous||r.current!==change.current)))throw Error('Undo the existing rename first');
+  return [...existing.filter(r=>!overlaps(r)),{kind:change.kind,previous:change.previous,current:change.current}];
+}
+export function compareMemberSnapshots(current:MemberExportRow[],baseline:MemberExportRow[],resolutions:Resolution[]=[]){
   const prior=new Map(baseline.map(r=>[r.player,r]));
   const now=new Set(current.map(r=>r.player));
+  const byCurrent=new Map(resolutions.filter(r=>r.current!==null).map(r=>[r.current!,r]));
+  const byPrevious=new Map(resolutions.filter(r=>r.previous!==null).map(r=>[r.previous!,r]));
   return [...current.map(r=>{
-    const before=prior.get(r.player),previous=before?.gearScore??null;
-    const delta=previous!==null&&r.gearScore!==null?r.gearScore-previous:null;
-    return {player:r.player,current:r,previous:before??null,delta,percent:delta!==null&&previous!==null&&previous>0?delta/previous*100:null};
-  }),...baseline.filter(r=>!now.has(r.player)).map(r=>({player:r.player,current:null,previous:r,delta:null,percent:null}))];
+    const resolution=byCurrent.get(r.player),before=prior.get(resolution?.kind==='rename'?resolution.previous!:r.player);
+    const previous=knownGearScore(before),score=knownGearScore(r);
+    const delta=previous!==null&&score!==null?score-previous:null;
+    const status:MemberChangeStatus=resolution?.kind==='rename'?'renamed':before?'continuing':resolution?.kind==='new'?'new':'unreviewed';
+    return {player:r.player,current:r,previous:before??null,delta,percent:delta!==null&&previous!==null?delta/previous*100:null,status};
+  }),...baseline.filter(r=>!now.has(r.player)&&byPrevious.get(r.player)?.kind!=='rename').map(r=>({player:r.player,current:null,previous:r,delta:null,percent:null,status:(byPrevious.get(r.player)?.kind==='left'?'left':'unreviewed') as MemberChangeStatus}))];
 }
