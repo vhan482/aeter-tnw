@@ -59,3 +59,25 @@ export function lineup(rows:ExportRow[],field:ExportBattlefield|'ALL',opponent:s
   for(const r of scope){const pair=groups.get(r.job)??[0,0];pair[r.guild==='Aeternum'?0:1]++;groups.set(r.job,pair);}
   return {totals,classes:[...groups].map(([job,[own,other]])=>({job,own,other}))};
 }
+
+export const performanceMetrics=exportHeaders.slice(3) as readonly ExportMetric[];
+export type MetricBucket={entries:number;known:number;total:bigint};
+export function classPerformance(rows:ExportRow[],field:ExportBattlefield|'ALL',opponent:string,metric:ExportMetric){
+  const groups=new Map<string,[MetricBucket,MetricBucket]>();
+  const empty=():MetricBucket=>({entries:0,known:0,total:0n});
+  for(const row of rows){
+    if((field!=='ALL'&&row.field!==field)||(row.guild!=='Aeternum'&&row.guild!==opponent))continue;
+    const pair=groups.get(row.job)??[empty(),empty()];
+    const b=pair[row.guild==='Aeternum'?0:1];b.entries++;
+    const value=row.metrics[metric];
+    if(value!==null&&value!==undefined){b.known++;b.total+=BigInt(value);}
+    groups.set(row.job,pair);
+  }
+  return [...groups].map(([job,[own,other]])=>({job,own,other}));
+}
+export function metricDisplay(b:MetricBucket,average:boolean):string{
+  if(!b.known)return '—';
+  if(!average)return b.total.toLocaleString('en-US');
+  const scaled=(b.total*100n+BigInt(b.known)/2n)/BigInt(b.known);
+  return (scaled/100n).toLocaleString('en-US')+'.'+String(scaled%100n).padStart(2,'0');
+}

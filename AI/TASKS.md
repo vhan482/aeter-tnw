@@ -1,5 +1,13 @@
 # Implementation Backlog
 
+## December 7 — active release increments
+
+- [x] GL-01a / GL-03 browser-only lineup preview merged in PR #12; CI passed. Live acceptance pending.
+- [ ] GL-04 class performance preview implemented on next branch; CI and live acceptance pending.
+- [ ] GL-01b persistent match import remains the next backend milestone. No new migration in current preview increments.
+- Release policy: basic typecheck/build, user-operated incremental deploy, co-reviewer acceptance on live site. Existing schema prerequisites still apply. Do not wait for full v2 roadmap.
+
+
 ## Aeternum 2.0 — active priorities (2026-12-07)
 
 - [ ] V2-00: reconcile running deployment, verify backups/restore and host resources; retain deployment approval gate.

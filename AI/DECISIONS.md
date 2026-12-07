@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 7, 2026 — lightweight release policy (approved)
+
+D-V2-05: Basic build/typecheck, small releases, user-operated VPS deployments and live officer acceptance replace the earlier full-v2 release gate. No dedicated staging or heavy CI expansion; protect existing data and authentication. Backup before risky migrations. Do not claim deployment without evidence.
+
+
 ## December 7, 2026 — approved product direction
 
 - D-V2-01: Native Guild League exports primary; screenshots fallback; preserve historical records.

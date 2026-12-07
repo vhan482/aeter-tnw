@@ -13,3 +13,6 @@
 .league-export-own{background:#16a34a}
 .league-export-other{background:#dc2626}
 .league-export-track>div{height:100%}
+
+.league-class-performance{border-top:1px solid rgba(127,127,127,.35);margin-top:1.5rem;padding-top:1rem}
+.league-export-coverage{display:block;font-size:.72rem;opacity:.8}

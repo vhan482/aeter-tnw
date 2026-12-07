@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {exportHeaders,parseExportRows,lineup} from '../../../src/lib/league-export.ts';
+import {exportHeaders,parseExportRows,lineup,classPerformance,metricDisplay} from '../../../src/lib/league-export.ts';
 
 function row(guild:string,player:string,job:string,metrics:unknown[]=[]):unknown[]{
   return [guild,player,job,...Array.from({length:12},(_,i)=>metrics[i]??null)];
@@ -29,4 +29,22 @@ test('Lineup separates guild identities and battlefields, combined counts entrie
   assert.deepEqual(combined.totals,[2,3]);
   assert.deepEqual(combined.classes.find(r=>r.job==='Creator'),{job:'Creator',own:2,other:2});
   assert.deepEqual(combined.classes.find(r=>r.job==='Scholar'),{job:'Scholar',own:0,other:1});
+});
+
+test('Class comparison sums exactly above safe integer and distinguishes unknown, zero and absence',()=>{
+  const rows=parseExportRows('MAIN',[[...exportHeaders],
+    row('Aeternum','Alpha','Creator',[0,null,Number.MAX_SAFE_INTEGER]),
+    row('Aeternum','Bravo','Creator',[0,null,Number.MAX_SAFE_INTEGER]),
+    row('Aeternum','Charlie','Creator',[]),
+    row('Opponent','Alpha','Creator',[0,null,0]),
+    row('Opponent','Delta','Scholar',[])]);
+  const result=classPerformance(rows,'MAIN','Opponent','Player Damage');
+  const creator=result.find(r=>r.job==='Creator')!;
+  const scholar=result.find(r=>r.job==='Scholar')!;
+  assert.deepEqual(creator.own,{entries:3,known:2,total:18014398509481982n});
+  assert.equal(metricDisplay(creator.own,false),'18,014,398,509,481,982');
+  assert.equal(metricDisplay(creator.own,true),'9,007,199,254,740,991.00');
+  assert.equal(metricDisplay(creator.other,true),'0.00');
+  assert.equal(metricDisplay(scholar.own,false),'—');
+  assert.equal(metricDisplay(scholar.other,false),'—');
 });

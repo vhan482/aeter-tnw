@@ -1,6 +1,7 @@
 import {useMemo,useState} from 'react';
 import {readLeagueExport,lineup,type ExportRow,type ExportBattlefield} from './lib/league-export';
 import './league-export-preview.css';
+import { LeagueClassPerformance } from './LeagueClassPerformance';
 export function LeagueExportPreview(){
   const [rows,setRows]=useState<ExportRow[]>([]);
   const [fileName,setFileName]=useState('');
@@ -68,6 +69,7 @@ export function LeagueExportPreview(){
         </div>;
       })}
       {!classes.length&&<p>No visible classes in this battlefield.</p>}
+      <LeagueClassPerformance rows={rows} field={field} opponent={opponent} visible={allClasses.filter(job=>!hidden.includes(job))} order={classes.map(r=>r.job)} reverse={reverse}/>
     </>}
   </section>;
 }
