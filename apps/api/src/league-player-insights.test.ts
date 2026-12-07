@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {contributionInsight,playerContributionInsights,lowContributionFlag,playerReviewFlag,scopedPlayerReviewFlag} from '../../../src/lib/league-player-insights.ts';
+import {playerPeerMetrics,classPerformance} from '../../../src/lib/league-export.ts';
+import {filterWhaleListing,whaleKey} from '../../../src/lib/league-whales.ts';
 import type {ExportRow,MetricBucket} from '../../../src/lib/league-export.ts';
 const peer=(total:bigint,known=3,entries=3):MetricBucket=>({total,known,entries});
 test('Contribution tiers use exact ratios and meaningful labels',()=>{
@@ -63,4 +65,34 @@ test('Opt-in scoped review avoids flags in normal browsing and other classes',()
   assert.equal(scopedPlayerReviewFlag(rows,priest,'Priest','Heal'),null);
   assert.equal(scopedPlayerReviewFlag(rows,creator,'Creator','Player Damage')?.label,'Player Damage: 95% below peer average');
   assert.equal(scopedPlayerReviewFlag(rows,priest,'Priest','Endure'),null);
+});
+
+test('Whale exclusion removes review subjects and peer contributions without changing source data',()=>{
+  const row=(player:string,guild:string,field:'MAIN'|'SUB',damage:number|null):ExportRow=>({player,guild,job:'Creator',field,row:1,metrics:{'Player Damage':damage}});
+  const target=row('Regular','Aeternum','MAIN',100);
+  const low=row('Low','Aeternum','MAIN',1);
+  const whale=row('Big','Aeternum','MAIN',10000);
+  const peers=['A','B','C'].map(n=>row(n,'Aeternum','MAIN',100));
+  const sameNameRival=row('Big','Opponent','MAIN',100);
+  const rivalWhale=row('Rival Whale','Opponent','MAIN',10000);
+  const otherFieldWhale=row('Big','Aeternum','SUB',10000);
+  const rows=[target,low,whale,...peers,sameNameRival,rivalWhale,otherFieldWhale];
+  const marked=new Set([whaleKey(whale),whaleKey(rivalWhale)]);
+  const allPeers=filterWhaleListing(rows,marked,false);
+  const nonWhales=filterWhaleListing(rows,marked,true);
+  assert.ok(scopedPlayerReviewFlag(allPeers,target,'Creator','Player Damage'));
+  assert.equal(scopedPlayerReviewFlag(nonWhales,target,'Creator','Player Damage'),null);
+  assert.ok(scopedPlayerReviewFlag(nonWhales,low,'Creator','Player Damage'));
+  assert.deepEqual(playerPeerMetrics(nonWhales,target,'Player Damage').own,{entries:4,known:4,total:301n});
+  assert.deepEqual(playerPeerMetrics(nonWhales,target,'Player Damage').other,{entries:1,known:1,total:100n});
+  assert.ok(nonWhales.includes(sameNameRival));
+  assert.ok(!nonWhales.includes(whale)&&!nonWhales.includes(otherFieldWhale)&&!nonWhales.includes(rivalWhale));
+  assert.ok(!nonWhales.some(r=>marked.has(whaleKey(r))));
+  assert.equal(classPerformance(rows,'MAIN','Opponent','Player Damage')[0].own.total,10401n);
+  // An insufficient non-whale peer sample never creates flags or positive tags.
+  const small=filterWhaleListing([target,low,whale,...peers.slice(0,1)],marked,true);
+  assert.equal(scopedPlayerReviewFlag(small,low,'Creator','Player Damage'),null);
+  assert.deepEqual(playerContributionInsights(small,target,'own'),[]);
+  // Removing the mark restores the original cohort without rewriting metrics.
+  assert.deepEqual(filterWhaleListing(rows,new Set(),true),rows);
 });

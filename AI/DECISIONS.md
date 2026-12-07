@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 8 — whale-aware review benchmark
+
+D-V2-11 supersedes listing-only limitation of D-V2-10: user requests marked whales excluded from damage review. Keep listing filter independent, default peer-review exclusion on for saved matches; officers may explicitly select all-player peer review. Marked subjects receive no review flags/highlights in exclusion mode; both guilds' marked players are removed from all individual peer benchmarks. Full-match class totals remain unfiltered. Preserve coverage and role/context safeguards. No auto classification or source mutation.
+
+
 ## December 8 — manual whale listing exclusion
 
 D-V2-10: User requests per-player toggle and listing filter. Use manually marked exact guild/player identities shared across saved matches, not automatic gear/damage/spending inference. Exclude whales affects individual listing only; no change to performance baselines, flags or lineup. Labels are reversible and non-disciplinary; redesign deferred.
