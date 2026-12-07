@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — member export snapshots
+
+User provided private native roster CSV, requested XLSX upload/history and GR growth; Online Status excluded. New independent Member Growth workspace with reviewed immutable XLSX source, optional capture time, server upload time, uploader, notes, duplicate hash prevention, exact-name comparisons and delta/percentage, no mutation of existing registry or weekly GR. Id is source ordinal, no inferred rename. Migration 0010 required. No real data committed. CI and live acceptance pending.
+
+
 ## December 8 — whale-aware individual performance review
 
 PR 22 production build/migration 10/10 verified by operator, screenshot confirms live whale toggle. User requests excluding marked whales from damage review flags. Independent peer-review exclusion defaults on; listing exclusion defaults off. When review exclusion is active, both guilds' marked identities leave review subjects and comparison cohorts, flag and highlight calculations use the same non-whale rows, minimum coverage/peer rules unchanged. All-player benchmark explicitly selectable. Saved tag loading failure pauses whale-excluded review, unsaved preview uses all players. Original rows, class totals/lineup and shared tags unchanged. Frontend only; CI and live acceptance pending.

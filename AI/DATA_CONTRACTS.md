@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Member export snapshots
+
+One Members sheet with exact Id, Player, Lv., Class, Title, Gender, Position, Gear Score, Weekly, Weekly Contribution, Total Contribution headers and optional final Online Status column (ignored in analytics and parsed rows). Source bytes unchanged. Safe nonnegative integer/null numeric fields; Id and Player required and unique within source; exact normalized player names used for comparison, source Id not identity. Immutable member_workbook_imports stores bytes/hash/rows/metadata, optional capturedAt and notes, server-created upload time and officer. GET list paged, detail/download authenticated; POST reviewed multipart, CSRF, server parser, unique hash. Comparisons selected minus baseline, null if either missing; percent only for positive baseline. No canonical roster or weekly GR changes, no attendance inference.
+
+
 ## Whale-aware individual review (supersedes listing-only scope)
 
 Separate transient peer-review exclusion defaults on for saved workbooks. The full immutable row set is filtered by marked exact guild/player pairs before individual peer aggregation, flags and contribution highlights. Listing/search/pagination do not restrict peers. Same-class/field/guild, self exclusion, 3 known peers, 75% coverage and existing thresholds remain. Marked subjects are not graded in exclusion mode; their source values remain visible if listing exclusion is off. All-player benchmark is explicitly selectable. While saved tags are unavailable, requested non-whale review is paused rather than silently using all players. Unsaved preview uses all-player peers. Class totals and composition unchanged.
