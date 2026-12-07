@@ -54,7 +54,7 @@ function PlayerDetail({player,rows,id,flag,peerScope,reviewEligible}:{player:Exp
 }
 
 
-export function LeaguePlayerReview({rows,field,opponent,whaleKeys,whaleReady,whalePending,whaleError,savedWorkbook,excludeWhales,onExcludeWhales,excludeReviewWhales,onExcludeReviewWhales,onToggleWhale,onReloadWhales}:{rows:ExportRow[];field:ExportBattlefield|'ALL';opponent:string;whaleKeys:ReadonlySet<string>;whaleReady:boolean;whalePending:boolean;whaleError:string;savedWorkbook:boolean;excludeWhales:boolean;onExcludeWhales:(v:boolean)=>void;excludeReviewWhales:boolean;onExcludeReviewWhales:(v:boolean)=>void;onToggleWhale:(row:ExportRow,marked:boolean)=>void;onReloadWhales:()=>void}){
+export function LeaguePlayerReview({rows,field,opponent,whaleKeys,whaleReady,whalePending,whaleError,savedWorkbook,excludeWhales,onExcludeWhales,excludeReviewWhales,onExcludeReviewWhales,onReloadWhales}:{rows:ExportRow[];field:ExportBattlefield|'ALL';opponent:string;whaleKeys:ReadonlySet<string>;whaleReady:boolean;whalePending:boolean;whaleError:string;savedWorkbook:boolean;excludeWhales:boolean;onExcludeWhales:(v:boolean)=>void;excludeReviewWhales:boolean;onExcludeReviewWhales:(v:boolean)=>void;onReloadWhales:()=>void}){
   const [guild,setGuild]=useState('Aeternum');
   const [job,setJob]=useState('');
   const [query,setQuery]=useState('');
@@ -104,7 +104,8 @@ export function LeaguePlayerReview({rows,field,opponent,whaleKeys,whaleReady,wha
       <label><input type="checkbox" checked={excludeWhales} disabled={!whaleReady||whalePending} onChange={e=>{onExcludeWhales(e.target.checked);reset();}}/> Exclude whales from listing</label>
       <label><input type="checkbox" checked={excludeReviewWhales} disabled={whalePending||!savedWorkbook} onChange={e=>{onExcludeReviewWhales(e.target.checked);reset();}}/> Exclude whales from peer review</label>
       {savedWorkbook&&<button type="button" disabled={whalePending} onClick={onReloadWhales}>Refresh tags</button>}
-      <small>{!savedWorkbook?'Save the match to mark players. Preview uses all players.':reviewBlocked?'Waiting for whale tags; review flags and peer averages are paused.':!whaleReady?'Whale tags unavailable. All-player benchmark selected.':reviewExclusionActive?'Marked whales are not flagged and do not count toward peer averages. Full-match class totals are unchanged.':'All-player benchmark selected. Marked whales can be assessed even if hidden from the listing.'}</small>
+      <small>Manage whale designations in Members → Member Registry. </small>
+      <small>{!savedWorkbook?'Preview uses all players. Manage saved whale tags in Member Registry.':reviewBlocked?'Waiting for whale tags; review flags and peer averages are paused.':!whaleReady?'Whale tags unavailable. All-player benchmark selected.':reviewExclusionActive?'Marked whales are not flagged and do not count toward peer averages. Full-match class totals are unchanged.':'All-player benchmark selected. Marked whales can be assessed even if hidden from the listing.'}</small>
     </div>
     {whaleError&&<p className="phase-error" role="alert">{whaleError}. Use Refresh tags to retry.</p>}
     {reviewActive?<p className="roster-note">Reviewing {job} · {exportMetricLabel(reviewMetric)} · {peerScope}. Flags require at least {REVIEW_BELOW_PERCENT}% below own-guild class peers, {INSIGHT_MIN_PEERS}+ known peers and {INSIGHT_MIN_COVERAGE}%+ coverage. Check assignments before concluding.</p>:<p className="roster-note">Review flags off. Choose a class, then a relevant contribution (e.g. healing or revives for support assignments). Sorting by damage alone never flags players.</p>}
@@ -117,7 +118,7 @@ export function LeaguePlayerReview({rows,field,opponent,whaleKeys,whaleReady,wha
         const id=detailPrefix+'-'+r.field+'-'+r.row;
         return <Fragment key={key(r)}>
           <tr className={expanded?'league-player-expanded':''}>
-            <td><div className="league-player-name"><span>{r.player}</span><button type="button" className="league-whale-toggle" aria-pressed={whaleKeys.has(whaleKey(r))} aria-label={(whaleKeys.has(whaleKey(r))?'Unmark ':'Mark ')+r.player+' as whale ('+r.guild+')'} disabled={!whaleReady||whalePending} onClick={()=>{if(excludeWhales)setSelected('');onToggleWhale(r,!whaleKeys.has(whaleKey(r)));}}>{whaleKeys.has(whaleKey(r))?'🐋 Whale':'Mark whale'}</button></div>{flag&&<small className="league-review-flag">⚑ Flagged: {exportMetricLabel(flag.metric)}</small>}{reviewExclusionActive&&whaleKeys.has(whaleKey(r))&&<small className="roster-note">Excluded from peer review</small>}</td><td>{r.guild}</td><td>{r.job}</td><td>{r.field}</td><td>{fmt(r.metrics[metric])}</td>
+            <td><div className="league-player-name"><span>{r.player}</span>{whaleReady&&whaleKeys.has(whaleKey(r))&&<span className="registry-whale-label">🐋 Whale</span>}</div>{flag&&<small className="league-review-flag">⚑ Flagged: {exportMetricLabel(flag.metric)}</small>}{reviewExclusionActive&&whaleKeys.has(whaleKey(r))&&<small className="roster-note">Excluded from peer review</small>}</td><td>{r.guild}</td><td>{r.job}</td><td>{r.field}</td><td>{fmt(r.metrics[metric])}</td>
             <td><button type="button" aria-label={(expanded?'Close review for ':'Review ')+r.player+' ('+r.field+')'} aria-expanded={expanded} aria-controls={expanded?id:undefined} onClick={()=>setSelected(old=>old===key(r)?'':key(r))}>
               {expanded?'Close ▴':'Review ▾'}
             </button></td>

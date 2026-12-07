@@ -5,6 +5,8 @@ import { MirrorWorldView } from './MirrorWorldWorkspace';
 import {RegistrySnapshotSync,type RegistrySyncPlan} from './RegistrySnapshotSync';
 import {knownGearScore} from './lib/member-export';
 import {emptyRegistryFilters,filterRegistry,registryOptions,unknownFilter,type RegistryFilters} from './lib/registry-filters';
+import {RivalWhalePanel,whaleRequest} from './RegistryWhalePanel';
+import type {WhaleIdentity} from './lib/league-whales';
 import {MemberPerformanceProfile} from './MemberPerformanceProfile';
 import {MemberGrowthView} from './MemberGrowthWorkspace';
 import { GuildLeagueView } from './GuildLeagueWorkspace';
@@ -92,9 +94,28 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
   const [approval,setApproval]=useState(false);
   const [syncPlan,setSyncPlan]=useState<RegistrySyncPlan|null>(null);
   const [syncRefresh,setSyncRefresh]=useState(0);
+  const [whaleNames,setWhaleNames]=useState<Set<string>>(new Set());
+  const [whaleReady,setWhaleReady]=useState(false),[whaleBusy,setWhaleBusy]=useState(false),[whaleError,setWhaleError]=useState(''),[whaleVersion,setWhaleVersion]=useState(0),[whaleReload,setWhaleReload]=useState(0);
+  const isWhale=(m:Member)=>whaleNames.has(m.characterName.trim().normalize('NFC'));
+  useEffect(()=>{
+    if(section!=='members')return;
+    let cancelled=false;setWhaleReady(false);setWhaleError('');
+    void whaleRequest<{tags:WhaleIdentity[]}>('/registry-whales',onExpired).then(data=>{if(!cancelled){setWhaleNames(new Set(data.tags.map(t=>t.player)));setWhaleReady(true);}}).catch(e=>{if(!cancelled)setWhaleError(e.message);});
+    return ()=>{cancelled=true;};
+  },[section,onExpired,whaleReload,syncRefresh]);
+  async function toggleRegistryWhale(m:Member){
+    if(!whaleReady||whaleBusy)return;
+    setWhaleBusy(true);setWhaleError('');
+    try{
+      const result=await whaleRequest<WhaleIdentity&{marked:boolean}>('/registry-whales/'+m.id,onExpired,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({marked:!isWhale(m)})});
+      setWhaleNames(old=>{const next=new Set(old);if(result.marked)next.add(result.player);else next.delete(result.player);return next;});
+      setWhaleVersion(v=>v+1);
+    }catch(e){setWhaleError(e instanceof Error?e.message:'Unable to update whale tag');}
+    finally{setWhaleBusy(false);}
+  }
   const observations=useMemo(()=>new Map((syncPlan?.entries??[]).filter(r=>r.state==='matched'&&r.memberId).map(r=>[r.memberId!,r.row])),[syncPlan]);
   const selected=members.find(m=>m.id===selectedId)||null;
-  const filtered=useMemo(()=>filterRegistry(members,observations,filters),[members,observations,filters]);
+  const filtered=useMemo(()=>filterRegistry(members,observations,whaleReady?filters:{...filters,whale:''},whaleNames),[members,observations,filters,whaleNames,whaleReady]);
   const filterOptions=useMemo(()=>({job:registryOptions(members,observations,'job'),role:registryOptions(members,observations,'role'),position:registryOptions(members,observations,'position')}),[members,observations]);
   const page=Math.min(registryPage,Math.max(0,Math.ceil(filtered.length/25)-1));
   const shown=filtered.slice(page*25,(page+1)*25);
@@ -224,15 +245,18 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
             {(['job','role','position'] as const).map(field=><label key={field} className="roster-field">{field==='job'?'Class':field==='role'?'Combat role':'Guild position'}<select value={filters[field]} onChange={e=>changeFilter(field,e.target.value)}><option value="">All</option>{filterOptions[field].map(value=><option key={value} value={value}>{value===unknownFilter?'Unknown / unassigned':value.slice(6)}</option>)}</select></label>)}
             <label className="roster-field">Status<select value={filters.status} onChange={e=>changeFilter('status',e.target.value)}><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
             <label className="roster-field">Dossier GR<select value={filters.score} onChange={e=>changeFilter('score',e.target.value)}><option value="">All scores</option><option value="known">Known GR</option><option value="unknown">Unknown / zero GR</option></select></label>
+            <label className="roster-field">Whale designation<select disabled={!whaleReady} value={filters.whale} onChange={e=>changeFilter('whale',e.target.value)}><option value="">All members</option><option value="marked">Marked whales</option><option value="unmarked">Not marked</option></select></label>
             <label className="roster-field">Sort by<select value={filters.sort} onChange={e=>changeFilter('sort',e.target.value)}><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="gr-desc">Highest GR</option><option value="gr-asc">Lowest GR</option></select></label>
           </div>
           {syncPlan?.snapshot&&<label className="roster-check"><input type="checkbox" checked={filters.snapshotOnly} onChange={e=>changeFilter('snapshotOnly',e.target.checked)}/>Only profiles present in latest Dossier</label>}
+          {whaleError&&<p role="alert" className="roster-error">{whaleError}</p>}
+          <div className="roster-row-actions"><small className="roster-note">{whaleReady?members.filter(isWhale).length+' marked whales · manual designation': 'Whale tags unavailable or loading'}</small><button type="button" disabled={whaleBusy} onClick={()=>{setWhaleReload(v=>v+1);setWhaleVersion(v=>v+1);}}>Refresh tags</button></div>
           <div className="registry-filter-summary"><span>{filtered.length} of {members.length} loaded members{total>members.length?' (partial roster)':''}</span><button type="button" disabled={!filtering} onClick={()=>{setFilters({...emptyRegistryFilters});setRegistryPage(0);}}>Clear filters</button></div>
           {loading?<p>Loading roster…</p>:<div className="roster-table-wrap"><table><thead><tr>
             <th>Character</th><th>Class / combat role</th><th>Status</th><th>Dossier GR</th><th></th>
           </tr></thead><tbody>
             {shown.map(member=><tr key={member.id} className={selectedId===member.id?'roster-highlight':''}>
-              <td><strong>{member.characterName}</strong><small>{observations.get(member.id)?.position??member.guildRole??'Guild rank unknown'}</small></td>
+              <td><strong>{member.characterName}</strong>{whaleReady&&isWhale(member)&&<span className="registry-whale-label">🐋 Whale</span>}<small>{observations.get(member.id)?.position??member.guildRole??'Guild rank unknown'}</small></td>
               <td>{observations.get(member.id)?.job??member.jobClass??'—'}<small>{member.combatRole||'—'}</small></td>
               <td><span className="roster-status">{labels[member.memberStatus]}</span></td>
               <td>{knownGearScore(observations.get(member.id))?.toLocaleString()??'—'}{syncPlan?.snapshot&&<small>{observations.has(member.id)?'Recorded in Dossier':'Not recorded'}</small>}</td>
@@ -262,15 +286,17 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
           </>:selected?<>
             <div className="roster-card-title"><div><h2>{selected.characterName}</h2><p>{observations.get(selected.id)?.job??selected.jobClass??'Class unknown'} · {selected.combatRole||'Role unknown'}</p></div>
               <button onClick={()=>edit(selected)}>Edit</button></div>
+            <div className="roster-row-actions registry-whale-actions"><button type="button" className="registry-whale-toggle" disabled={!whaleReady||whaleBusy} aria-pressed={whaleReady&&isWhale(selected)} onClick={()=>void toggleRegistryWhale(selected)}>{!whaleReady?'Whale tag unavailable':isWhale(selected)?'🐋 Whale · unmark':'Mark whale'}</button><small className="roster-note">Shared across League matches.</small></div>
             <div className="roster-profile-facts"><span>Membership: <b>{labels[selected.memberStatus]}</b></span>
               <span>Guild rank: <b>{observations.get(selected.id)?.position??selected.guildRole??'—'}</b></span>
               <span>Joined: <b>{selected.joinedOn||'Unknown'}</b></span>
               <span>Record version: <b>{selected.version}</b></span></div>
             <div className="member-performance-gr"><small>Latest Dossier GR</small><strong>{knownGearScore(observations.get(selected.id))?.toLocaleString()??'—'}</strong><span>{observations.has(selected.id)&&syncPlan?.snapshot?new Date(syncPlan.snapshot.capturedAt??syncPlan.snapshot.createdAt).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'No matched latest observation'}</span></div>
-            <MemberPerformanceProfile key={selected.id} memberId={selected.id} characterName={selected.characterName} onExpired={onExpired}/>
+            <MemberPerformanceProfile key={selected.id+":"+whaleVersion} memberId={selected.id} characterName={selected.characterName} onExpired={onExpired}/>
           </>:<div className="roster-empty-details"><div>◇</div><h2>Select a guild member</h2><p>View their current Dossier GR, saved League performance or edit roster details.</p></div>}
         </section>
       </div>
+      <RivalWhalePanel onExpired={onExpired} onChanged={()=>setWhaleVersion(v=>v+1)}/>
       {showImport&&legacy&&<div className="roster-import-overlay" role="dialog" aria-modal="true" aria-label="Review browser roster import">
         <div className="roster-import-modal">
           <div className="roster-card-title"><div><h2>Review legacy roster import</h2><p>{legacy.length} member profiles from this browser only</p></div>

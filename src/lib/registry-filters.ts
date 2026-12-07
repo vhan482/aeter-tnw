@@ -1,7 +1,7 @@
 import {knownGearScore,type MemberExportRow} from './member-export';
 export type RegistryProfile={id:string;characterName:string;jobClass:string|null;guildRole:string|null;combatRole:string|null;memberStatus:string};
-export type RegistryFilters={search:string;job:string;role:string;position:string;status:string;score:string;sort:string;snapshotOnly:boolean};
-export const emptyRegistryFilters:RegistryFilters={search:'',job:'',role:'',position:'',status:'',score:'',sort:'name',snapshotOnly:false};
+export type RegistryFilters={search:string;job:string;role:string;position:string;status:string;score:string;sort:string;whale:string;snapshotOnly:boolean};
+export const emptyRegistryFilters:RegistryFilters={search:'',job:'',role:'',position:'',status:'',score:'',sort:'name',whale:'',snapshotOnly:false};
 export const unknownFilter='unknown:';
 export const filterKey=(value:string|null|undefined)=>value?'value:'+value:unknownFilter;
 export function registryFields(m:RegistryProfile,observations:ReadonlyMap<string,MemberExportRow>){
@@ -11,12 +11,12 @@ export function registryFields(m:RegistryProfile,observations:ReadonlyMap<string
 export function registryOptions<T extends RegistryProfile>(members:T[],observations:ReadonlyMap<string,MemberExportRow>,field:'job'|'position'|'role'){
   return [...new Set(members.map(m=>filterKey(registryFields(m,observations)[field])))].sort((a,b)=>a===unknownFilter?b===unknownFilter?0:1:b===unknownFilter?-1:a.localeCompare(b));
 }
-export function filterRegistry<T extends RegistryProfile>(members:T[],observations:ReadonlyMap<string,MemberExportRow>,f:RegistryFilters):T[]{
+export function filterRegistry<T extends RegistryProfile>(members:T[],observations:ReadonlyMap<string,MemberExportRow>,f:RegistryFilters,marked:ReadonlySet<string>=new Set()):T[]{
   const name=(a:T,b:T)=>a.characterName.localeCompare(b.characterName)||a.id.localeCompare(b.id);
   const q=f.search.trim().normalize('NFC').toLowerCase();
   return members.filter(m=>{
     const d=registryFields(m,observations);
-    return (!q||m.characterName.normalize('NFC').toLowerCase().includes(q))&&(!f.job||filterKey(d.job)===f.job)&&(!f.role||filterKey(d.role)===f.role)&&(!f.position||filterKey(d.position)===f.position)&&(!f.status||m.memberStatus===f.status)&&(!f.snapshotOnly||observations.has(m.id))&&(!f.score||(f.score==='known'?d.score!==null:d.score===null));
+    return (!f.whale||(f.whale==='marked'?marked.has(m.characterName.trim().normalize('NFC')):!marked.has(m.characterName.trim().normalize('NFC'))))&&(!q||m.characterName.normalize('NFC').toLowerCase().includes(q))&&(!f.job||filterKey(d.job)===f.job)&&(!f.role||filterKey(d.role)===f.role)&&(!f.position||filterKey(d.position)===f.position)&&(!f.status||m.memberStatus===f.status)&&(!f.snapshotOnly||observations.has(m.id))&&(!f.score||(f.score==='known'?d.score!==null:d.score===null));
   }).sort((a,b)=>{
     if(f.sort==='name')return name(a,b);
     if(f.sort==='name-desc')return -name(a,b);

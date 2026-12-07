@@ -167,3 +167,8 @@
 .registry-filters .roster-field :is(input,select){padding:8px;border-radius:5px;min-height:36px}
 .registry-filter-summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0;color:#9bb0ca;font-size:12px}
 @media(max-width:740px){.registry-filters{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}}
+
+.registry-whale-label{display:inline-block;margin-left:6px;font-size:10px;color:#b8e3f7;border:1px solid #42657b;background:#203d50;padding:2px 5px;border-radius:4px;white-space:nowrap}
+.roster-shell .roster-main button.registry-whale-toggle[aria-pressed=true]{background:#203d50;color:#b8e3f7;border-color:#6195b0}
+.registry-whale-actions{align-items:center;margin:8px 0}.registry-whale-actions .roster-note{padding:0}
+.registry-rival-whales{margin-top:16px;display:grid;gap:10px}.registry-rival-whales .roster-card-title{margin:0}.registry-rival-whales .roster-table-wrap{max-height:360px}
