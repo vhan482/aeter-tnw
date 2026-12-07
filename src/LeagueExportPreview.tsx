@@ -1,7 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {readLeagueExport,lineup,exportHeaders,exportMetricLabel,type ExportRow,type ExportBattlefield} from './lib/league-export';
+import {readLeagueExport,workbookAnomalies,resolveAnomalies,type AnomalyAction,lineup,exportHeaders,exportMetricLabel,type ExportRow,type ExportBattlefield} from './lib/league-export';
 import './league-export-preview.css';
 import { LeagueClassPerformance } from './LeagueClassPerformance';
+import {LeagueAnomalyReview} from './LeagueAnomalyReview';
 import { LeaguePlayerReview } from './LeaguePlayerReview';
 type Match={id:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null};
 type Saved={id:string;matchId:string;originalName:string;rowCount:number;createdAt:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null;uploader:string|null;sha256:string;bytes:number;notes:string|null};
@@ -20,6 +21,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
   const [matchStage,setMatchStage]=useState('');
   const [matchResult,setMatchResult]=useState('');
   const [reviewed,setReviewed]=useState(false);
+  const [anomaliesConfirmed,setAnomaliesConfirmed]=useState(false);
   const [saving,setSaving]=useState(false);
   const [rowPage,setRowPage]=useState(0);
   const [historyVersion,setHistoryVersion]=useState(0);
@@ -57,7 +59,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
     return ()=>{cancelled=true;};
   },[offset,historyVersion,onExpired]);
   async function openSaved(id:string){
-    setBusy(true);setError('');setRows([]);setSource(null);setSaved(null);setFileName('');setReviewed(false);setRowPage(0);
+    setBusy(true);setError('');setRows([]);setSource(null);setSaved(null);setFileName('');setReviewed(false);setAnomaliesConfirmed(false);setRowPage(0);
     try{
       const {workbook}=await request<{workbook:Saved&{rows:ExportRow[]}}>('/workbooks/'+id);
       const {rows:data,...record}=workbook;
@@ -65,14 +67,14 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
     }catch(e){setError(e instanceof Error?e.message:'Unable to open workbook');}finally{setBusy(false);}
   }
   async function save(){
-    if(!source||!reviewed||saving||busy||(!matchId&&!matchDate))return;
+    if(!source||!reviewed||saving||busy||(!matchId&&!matchDate)||(anomalyCount>0&&!anomaliesConfirmed))return;
     setSaving(true);setError('');
     try{
       const context=matchId?{mode:'existing',matchId,notes}:{
         mode:'new',opponentGuild:opponent,occurredAt:new Date(matchDate+':00+08:00').toISOString(),
         stage:matchStage||null,result:matchResult||null,notes
       };
-      const form=new FormData();form.append('workbook',source);form.append('reviewed','true');form.append('context',JSON.stringify(context));
+      const form=new FormData();form.append('workbook',source);form.append('reviewed','true');form.append('context',JSON.stringify({...context,decisions:Object.fromEntries(workbookAnomalies(rows).map(({key,anomaly})=>[key,anomaly.action]))}));
       const {workbook,match}=await request<{workbook:Saved;match:Match}>('/workbooks',{method:'POST',body:form});
       onMatchCreated(match);setNotes('');setMatchId('');setMatchDate('');setMatchStage('');setMatchResult('');
       setHistoryVersion(v=>v+1);setOffset(0);await openSaved(workbook.id);
@@ -80,6 +82,11 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
   }
 
   const [rows,setRows]=useState<ExportRow[]>([]);
+  const anomalyCount=useMemo(()=>workbookAnomalies(rows).length,[rows]);
+  function chooseAnomaly(key:string,action:AnomalyAction){
+    setRows(old=>resolveAnomalies(old,{...Object.fromEntries(workbookAnomalies(old).map(item=>[item.key,item.anomaly.action])),[key]:action}));
+    setAnomaliesConfirmed(false);setReviewed(false);
+  }
   const [fileName,setFileName]=useState('');
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -104,7 +111,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
   });
   const max=Math.max(1,...classes.flatMap(r=>[val(r.own,0),val(r.other,1)]));
   async function load(file:File){
-    setBusy(true);setError('');setRows([]);setFileName('');setSource(null);setSaved(null);setReviewed(false);setMatchId('');setNotes('');setMatchDate('');setMatchStage('');setMatchResult('');setRowPage(0);
+    setBusy(true);setError('');setRows([]);setFileName('');setSource(null);setSaved(null);setReviewed(false);setAnomaliesConfirmed(false);setMatchId('');setNotes('');setMatchDate('');setMatchStage('');setMatchResult('');setRowPage(0);
     try{const data=await readLeagueExport(file);setRows(data);setSource(file);setFileName(file.name);setHidden([]);setCustom([...new Set(data.map(r=>r.job))].sort());}
     catch(e){setError(e instanceof Error?e.message:'Unable to read workbook');}
     finally{setBusy(false);}
@@ -134,6 +141,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
           <label>Result<select value={matchResult} disabled={saving} onChange={e=>{setMatchResult(e.target.value);setReviewed(false);}}><option value="">Not verified</option><option value="WIN">Win</option><option value="LOSS">Loss</option><option value="DRAW">Draw</option></select></label></>:<p className="roster-note">Using the selected match's recorded date, stage and result.</p>}
           <label className="league-intake-notes">Comments / match context (optional)<textarea maxLength={2000} rows={3} disabled={saving} value={notes} placeholder="Strategy, assignments, unusual circumstances…" onChange={e=>setNotes(e.target.value)}/><small>{notes.length}/2000 · shared with authorized guild staff</small></label>
         </div>
+        <LeagueAnomalyReview key={fileName} rows={rows} editable disabled={saving} confirmed={anomaliesConfirmed} onConfirm={v=>{setAnomaliesConfirmed(v);setReviewed(false);}} onChoice={chooseAnomaly}/>
         <div className="league-intake-summary">
           <div><small>MAIN entries</small><strong>{rows.filter(r=>r.field==='MAIN').length}</strong></div>
           <div><small>SUB entries</small><strong>{rows.filter(r=>r.field==='SUB').length}</strong></div>
@@ -142,13 +150,13 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
       <details><summary>Review extracted player rows ({rows.length})</summary>
         <p className="roster-note">Damage Taken corresponds to the original Endure column. Source workbook is unchanged.</p>
         <div className="league-merged-table"><table><thead><tr><th>Field</th>{exportHeaders.map(h=><th key={h}>{exportMetricLabel(h)}</th>)}</tr></thead><tbody>
-        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row}><td>{r.field}</td><td>{r.guild}</td><td>{r.player}</td><td>{r.job}</td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}</td>)}</tr>)}
+        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row}><td>{r.field}</td><td>{r.guild}</td><td>{r.player}</td><td>{r.job}</td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}{r.anomalies?.find(a=>a.metric===h)&&<small className="league-anomaly-marker">{r.anomalies.find(a=>a.metric===h)?.action==='recover'?'Estimate':'Excluded'}</small>}</td>)}</tr>)}
         </tbody></table></div>
         <div className="league-export-controls"><button type="button" disabled={rowPage===0} onClick={()=>setRowPage(v=>v-1)}>Previous rows</button><span>{rowPage*50+1}–{Math.min(rows.length,(rowPage+1)*50)} of {rows.length}</span><button type="button" disabled={(rowPage+1)*50>=rows.length} onClick={()=>setRowPage(v=>v+1)}>Next rows</button></div>
       </details>
         <div className="league-intake-footer">
-          <label className="league-intake-confirm"><input type="checkbox" disabled={saving||(!matchId&&!matchDate)} checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>I verified the source workbook, both guilds and match details.</label>
-          <button type="button" className="roster-primary" disabled={!reviewed||saving||busy||(!matchId&&!matchDate)} onClick={()=>void save()}>{saving?'Saving match…':'3 · Save match & workbook'}</button>
+          <label className="league-intake-confirm"><input type="checkbox" disabled={saving||(!matchId&&!matchDate)||(anomalyCount>0&&!anomaliesConfirmed)} checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>I verified the source workbook, both guilds and match details.</label>
+          <button type="button" className="roster-primary" disabled={!reviewed||saving||busy||(!matchId&&!matchDate)||(anomalyCount>0&&!anomaliesConfirmed)} onClick={()=>void save()}>{saving?'Saving match…':'3 · Save match & workbook'}</button>
         </div>
       </>}
     </section>
@@ -168,7 +176,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
           <div className="league-analysis-identity">
             <span className="roster-eyebrow">MATCH ANALYSIS</span>
             <h2>Aeternum <span>vs</span> {opponent}</h2>
-            <p className="league-analysis-meta">{saved?dateLabel(saved.occurredAt):'Unsaved workbook preview'} · {rows.length} battlefield entries{saved?.stage&&saved.stage!=='OTHER'?' · '+saved.stage.toLowerCase().replace(/^./,s=>s.toUpperCase()):''}</p>
+            <p className="league-analysis-meta">{saved?dateLabel(saved.occurredAt):'Unsaved workbook preview'} · {rows.length} battlefield entries{anomalyCount>0?' · '+anomalyCount+' unusual values':''}{saved?.stage&&saved.stage!=='OTHER'?' · '+saved.stage.toLowerCase().replace(/^./,s=>s.toUpperCase()):''}</p>
           </div>
           <div className="league-analysis-actions">
             <span className="league-match-result" data-result={saved?.result??'UNKNOWN'}>{saved?({WIN:'Victory',LOSS:'Defeat',DRAW:'Draw'}[saved.result as 'WIN'|'LOSS'|'DRAW']??'Result unknown'):'Local preview'}</span>
@@ -182,11 +190,12 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
             {saved&&<>
               <p className="roster-note">Stage: {saved.stage||'Not specified'} · Uploaded by {saved.uploader||'Unknown'} on {dateLabel(saved.createdAt)}.</p>
               <a className="league-source-download" href={root+'/workbooks/'+saved.id+'/file'}>Download original XLSX</a>
+              <LeagueAnomalyReview key={saved.id} rows={rows} editable={false}/>
               {saved.notes&&<div className="league-saved-notes"><strong>Match comments</strong><p>{saved.notes}</p></div>}
       <details><summary>View original data rows ({rows.length})</summary>
         <p className="roster-note">Damage Taken corresponds to the original Endure column. Source workbook is unchanged.</p>
         <div className="league-merged-table"><table><thead><tr><th>Field</th>{exportHeaders.map(h=><th key={h}>{exportMetricLabel(h)}</th>)}</tr></thead><tbody>
-        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row}><td>{r.field}</td><td>{r.guild}</td><td>{r.player}</td><td>{r.job}</td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}</td>)}</tr>)}
+        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row}><td>{r.field}</td><td>{r.guild}</td><td>{r.player}</td><td>{r.job}</td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}{r.anomalies?.find(a=>a.metric===h)&&<small className="league-anomaly-marker">{r.anomalies.find(a=>a.metric===h)?.action==='recover'?'Estimate':'Excluded'}</small>}</td>)}</tr>)}
         </tbody></table></div>
         <div className="league-export-controls"><button type="button" disabled={rowPage===0} onClick={()=>setRowPage(v=>v-1)}>Previous rows</button><span>{rowPage*50+1}–{Math.min(rows.length,(rowPage+1)*50)} of {rows.length}</span><button type="button" disabled={(rowPage+1)*50>=rows.length} onClick={()=>setRowPage(v=>v+1)}>Next rows</button></div>
       </details>

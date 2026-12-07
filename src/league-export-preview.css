@@ -186,3 +186,14 @@
 @media(prefers-reduced-motion:reduce){
  .league-export-preview :is(button,summary,a.league-source-download,select,input,textarea,.league-compact-tag,.league-match-result,.league-export-track,.league-export-track>div){transition:none!important;transform:none!important}
 }
+
+.league-anomaly-review{display:grid;gap:10px;border:1px solid #947749;background:#29271f;border-radius:9px;padding:14px;white-space:normal;overflow-wrap:anywhere}
+.league-anomaly-review h3{margin:0;color:#f3d59d;font-size:1rem}
+.league-anomaly-review p,.league-anomaly-review small{font-size:.8rem;color:#d0c8b7;margin:0}
+.league-anomaly-list{display:grid;gap:8px}
+.league-anomaly-item{display:grid;gap:6px;border:1px solid #5a5549;background:#182333;border-radius:7px;padding:10px}
+.league-anomaly-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.league-anomaly-values>div{display:grid;gap:4px}
+.league-anomaly-item label{display:grid;gap:5px;font-size:.85rem}
+.league-anomaly-item select{width:100%;min-width:0;padding:8px;border-radius:6px;border:1px solid #52677e;color:#f3f6fb;background:#152134;font:inherit}
+.league-anomaly-marker{display:block;font-size:.65rem;color:#f1cd8c}

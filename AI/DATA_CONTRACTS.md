@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Native export anomalies
+
+Optional row.anomalies contains metric, raw (negative safe integer), suggested (unsigned estimate or null), action (exclude/recover). Source rows initially contain null for negatives. POST /workbooks context optionally includes decisions keyed by FIELD:row:metric; required exactly once for every detected anomaly. Server recalculates from original XLSX; no arbitrary numeric replacement. 200 anomaly maximum; invalid schema/formula/fraction/unsafe integer remain rejected. Damage/healing/Endure within signed int32 range eligible for possible recovery, not verified truth. Counts excluded only. Approved estimate enters calculations, excluded null does not. Source bytes, uploader/time and decisions immutable in existing JSONB; old rows unchanged. Old endpoint accepts clean exports, anomaly exports require new reviewed intake.
+
+
 ## Single-panel workbook intake
 
 POST /api/management/league/workbooks accepts multipart workbook, reviewed=true and strict JSON context (new: opponentGuild, occurredAt, nullable stage/result, optional nullable notes; existing: matchId and optional nullable notes). Server parses workbook, confirms opponent, then inserts match if necessary and original bytes/rows/notes in one transaction. Unique source/match constraints unchanged. Notes are immutable import-level optional plain text, trimmed, max 2000 characters, null for absent/blank, visible to the same authorized guild staff as workbook records; attributed to uploader. Existing records remain null. No new screenshot input. Existing attachment endpoint remains compatible.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {exportHeaders,parseExportRows,lineup,classPerformance,metricDisplay,playerPeerMetrics,comparePlayerMetric,exportMetricLabel} from '../../../src/lib/league-export.ts';
+import {exportHeaders,parseExportRows,lineup,classPerformance,metricDisplay,playerPeerMetrics,comparePlayerMetric,exportMetricLabel,resolveAnomalies,workbookAnomalies} from '../../../src/lib/league-export.ts';
 
 function row(guild:string,player:string,job:string,metrics:unknown[]=[]):unknown[]{
   return [guild,player,job,...Array.from({length:12},(_,i)=>metrics[i]??null)];
@@ -69,4 +69,25 @@ test('Endure displays as Damage Taken without changing source keys',()=>{
   assert.ok(exportHeaders.includes('Endure'));
   const rows=parseExportRows('MAIN',[[...exportHeaders],row('Aeternum','Example','Creator',[0,0,0,0,0,123])]);
   assert.equal(rows[0].metrics.Endure,123);
+});
+
+test('Negative source values are reviewable only in explicit review mode',()=>{
+  const values=[-1,0,0,0,0,0,0,0,0,0,0,-2100000000];
+  const rows=parseExportRows('MAIN',[[...exportHeaders],row('Aeternum','Synthetic','Creator',values)],true);
+  assert.equal(rows[0].metrics['Boss Damage'],null);
+  assert.equal(rows[0].metrics.Kill,null);
+  assert.equal(workbookAnomalies(rows).length,2);
+  assert.equal(rows[0].anomalies?.[1].suggested,2194967296);
+  assert.throws(()=>resolveAnomalies(rows,{}),/Review all/);
+  assert.throws(()=>resolveAnomalies(rows,{'MAIN:2:Kill':'recover','MAIN:2:Boss Damage':'recover'}),/Invalid review/);
+  const corrected=resolveAnomalies(rows,{'MAIN:2:Kill':'exclude','MAIN:2:Boss Damage':'recover'});
+  assert.equal(corrected[0].metrics['Boss Damage'],2194967296);
+  assert.equal(corrected[0].metrics.Kill,null);
+  assert.equal(corrected[0].anomalies?.[1].raw,-2100000000);
+  const excluded=resolveAnomalies(corrected,{'MAIN:2:Kill':'exclude','MAIN:2:Boss Damage':'exclude'});
+  assert.equal(excluded[0].metrics['Boss Damage'],null);
+  assert.equal(classPerformance(excluded,'MAIN','Opponent','Boss Damage')[0].own.known,0);
+  assert.throws(()=>parseExportRows('MAIN',[[...exportHeaders],row('Aeternum','Synthetic','Creator',[-1.5])],true),/integer/);
+  const outOfRange=parseExportRows('MAIN',[[...exportHeaders],row('Aeternum','Synthetic','Creator',[0,0,-3000000000])],true);
+  assert.equal(outOfRange[0].anomalies?.[0].suggested,null);
 });

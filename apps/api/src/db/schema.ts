@@ -1,3 +1,4 @@
+import type {ExportRow} from '../league/workbook.js';
 import { customType, boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -330,7 +331,7 @@ export const leagueWorkbookImports=pgTable('league_workbook_imports',{
   sha256:varchar('sha256',{length:64}).notNull(),
   bytes:integer('bytes').notNull(),
   workbook:workbookBytes('workbook').notNull(),
-  rows:jsonb('rows').$type<{field:'MAIN'|'SUB';guild:string;player:string;job:string;row:number;metrics:Record<string,number|null>}[]>().notNull(),
+  rows:jsonb('rows').$type<ExportRow[]>().notNull(),
   rowCount:integer('row_count').notNull(),
   notes:varchar('notes',{length:2000}),
   uploadedBy:uuid('uploaded_by').references(()=>officerAccounts.id,{onDelete:'set null'}),

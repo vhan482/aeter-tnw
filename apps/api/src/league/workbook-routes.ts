@@ -10,7 +10,7 @@ import {drizzle} from 'drizzle-orm/node-postgres';
 import {z} from 'zod';
 import {leagueWorkbookImports as imports,leagueMatches,officerAccounts} from '../db/schema.js';
 import {actor,invalid,notFound,wrap,handleConstraint,type Guards} from '../ops/common.js';
-import {parseWorkbook,MAX_WORKBOOK_BYTES} from './workbook.js';
+import {parseWorkbook,resolveAnomalies,MAX_ANOMALIES,MAX_WORKBOOK_BYTES} from './workbook.js';
 
 const base='/api/management/league';
 const uuid=z.string().uuid();
@@ -19,7 +19,7 @@ const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
   // Parent League router already installs authenticate, ready and no-store.
   const db=drizzle(pool);
-  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_WORKBOOK_BYTES,files:1,fields:2,fieldSize:10000,parts:4}}).single('workbook') as unknown as (req:Request,res:Response,cb:(err?:unknown)=>void)=>void;
+  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_WORKBOOK_BYTES,files:1,fields:2,fieldSize:32000,parts:4}}).single('workbook') as unknown as (req:Request,res:Response,cb:(err?:unknown)=>void)=>void;
   const multipart=(req:Request,res:Response,next:NextFunction)=>upload(req,res,err=>{
     if(!err){next();return;}
     res.status(err instanceof multer.MulterError&&err.code==='LIMIT_FILE_SIZE'?413:400).json({error:'Invalid XLSX upload or file exceeds 2 MB'});
@@ -52,11 +52,12 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
     res.send(record.workbook);
   }));
   const notesInput=z.string().trim().max(2000).transform(s=>s||null).nullable().default(null);
+  const decisions=z.record(z.enum(['exclude','recover'])).refine(v=>Object.keys(v).length<=MAX_ANOMALIES).default({});
   const contextInput=z.discriminatedUnion('mode',[
-    z.object({mode:z.literal('existing'),matchId:uuid,notes:notesInput}).strict(),
+    z.object({mode:z.literal('existing'),matchId:uuid,notes:notesInput,decisions}).strict(),
     z.object({mode:z.literal('new'),opponentGuild:z.string().trim().min(1).max(128),
       occurredAt:z.string().datetime({offset:true}),stage:z.enum(['PRELIMINARY','SEMIFINAL','FINAL','OTHER']).nullable(),
-      result:z.enum(['WIN','LOSS','DRAW']).nullable(),notes:notesInput}).strict()
+      result:z.enum(['WIN','LOSS','DRAW']).nullable(),notes:notesInput,decisions}).strict()
   ]);
   async function saveWorkbook(req:Request,res:Response,existingId?:string){
     const file=req.file;
@@ -78,6 +79,8 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
       if(Number(disk.bavail)*Number(disk.bsize)<512*1024*1024){res.status(507).json({error:'Insufficient server storage'});return;}
       let rows:Awaited<ReturnType<typeof parseWorkbook>>;
       try{rows=await parseWorkbook(file.buffer);}catch{res.status(422).json({error:'Invalid XLSX: verify Main/Sub sheets, exact headers, player identities and numeric values; archive must be within limits'});return;}
+      try{rows=resolveAnomalies(rows,context.decisions);}
+      catch{res.status(422).json({error:'Review every unusual value before saving. Only the suggested correction or exclusion is allowed.'});return;}
       const opponent=rows.find(r=>r.guild!=='Aeternum')?.guild;
       const [existing]=context.mode==='existing'?await db.select().from(leagueMatches).where(eq(leagueMatches.id,context.matchId)).limit(1):[];
       if(context.mode==='existing'&&!existing){notFound(res);return;}

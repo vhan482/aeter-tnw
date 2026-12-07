@@ -35,7 +35,7 @@ function PlayerDetail({player,rows,id,flag}:{player:ExportRow;rows:ExportRow[];i
           <thead><tr><th scope="col">Metric</th><th scope="col">Player</th><th scope="col">Own avg.</th><th scope="col">Rival avg.</th></tr></thead>
           <tbody>{group.metrics.map(m=>{
             const peers=playerPeerMetrics(rows,player,m);
-            return <tr key={m}><th scope="row">{exportMetricLabel(m)}</th><td className="league-compact-player-value">{fmt(player.metrics[m])}</td>
+            return <tr key={m}><th scope="row">{exportMetricLabel(m)}</th><td className="league-compact-player-value">{fmt(player.metrics[m])}{player.anomalies?.find(a=>a.metric===m)&&<small className="league-anomaly-marker">{player.anomalies.find(a=>a.metric===m)?.action==='recover'?'Estimate':'Excluded'}</small>}</td>
               <td>{metricDisplay(peers.own,true)}<small className="league-compact-coverage" aria-label={peers.own.known+' of '+peers.own.entries+' known'}>{peers.own.known}/{peers.own.entries}</small></td>
               <td>{metricDisplay(peers.other,true)}<small className="league-compact-coverage" aria-label={peers.other.known+' of '+peers.other.entries+' known'}>{peers.other.known}/{peers.other.entries}</small></td></tr>;
           })}</tbody>
