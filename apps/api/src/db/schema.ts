@@ -332,6 +332,7 @@ export const leagueWorkbookImports=pgTable('league_workbook_imports',{
   workbook:workbookBytes('workbook').notNull(),
   rows:jsonb('rows').$type<{field:'MAIN'|'SUB';guild:string;player:string;job:string;row:number;metrics:Record<string,number|null>}[]>().notNull(),
   rowCount:integer('row_count').notNull(),
+  notes:varchar('notes',{length:2000}),
   uploadedBy:uuid('uploaded_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
   createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
 },table=>[

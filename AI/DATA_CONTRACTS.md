@@ -1,5 +1,10 @@
 # Data Contracts, Units and Domain Invariants
 
+## Single-panel workbook intake
+
+POST /api/management/league/workbooks accepts multipart workbook, reviewed=true and strict JSON context (new: opponentGuild, occurredAt, nullable stage/result, optional nullable notes; existing: matchId and optional nullable notes). Server parses workbook, confirms opponent, then inserts match if necessary and original bytes/rows/notes in one transaction. Unique source/match constraints unchanged. Notes are immutable import-level optional plain text, trimmed, max 2000 characters, null for absent/blank, visible to the same authorized guild staff as workbook records; attributed to uploader. Existing records remain null. No new screenshot input. Existing attachment endpoint remains compatible.
+
+
 ## Scoped review mode (supersedes default flags)
 
 Low flags appear only after the officer selects one class and explicitly enables a relevant contribution metric, independent of display/sort metric. All-class browsing and review-off state produce none. Existing 30% deficit, same field/guild/class and coverage rules remain. No hardcoded role mapping; class alone does not prove battle assignment. No automatic disciplinary action.

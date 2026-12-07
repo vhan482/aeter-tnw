@@ -103,6 +103,25 @@ test('League: authenticated Main/Sub capture, identity merge, audited correction
       }).expect(200);
     assert.deepEqual(downloaded.body,bytes);
     assert.equal((await leader.get(root+'/matches/'+matchId).expect(200)).body.observations.length,0);
+    // Single-panel intake creates match and source together, retaining notes.
+    const intakeContext={mode:'new',opponentGuild:'Atomic Rival',occurredAt:metadata.occurredAt,stage:null,result:null,notes:'  Synthetic strategy notes  '};
+    const intakeFile=await fixture('Atomic Rival');
+    const intakeEndpoint=root+'/workbooks';
+    const beforeCount=(await leader.get(root+'/matches').expect(200)).body.matches.length;
+    await clerk.post(intakeEndpoint).set('Origin',origin).field('reviewed','true')
+      .field('context',JSON.stringify(intakeContext)).attach('workbook',Buffer.from('bad'),'bad.xlsx').expect(422);
+    assert.equal((await leader.get(root+'/matches').expect(200)).body.matches.length,beforeCount);
+    await clerk.post(intakeEndpoint).set('Origin',origin).field('reviewed','true')
+      .field('context',JSON.stringify({...intakeContext,notes:'x'.repeat(2001)})).attach('workbook',intakeFile,'sample.xlsx').expect(400);
+    const intake=await clerk.post(intakeEndpoint).set('Origin',origin).field('reviewed','true')
+      .field('context',JSON.stringify(intakeContext)).attach('workbook',intakeFile,'sample.xlsx').expect(201);
+    assert.equal(intake.body.workbook.matchId,intake.body.match.id);
+    assert.equal(intake.body.workbook.notes,'Synthetic strategy notes');
+    assert.equal((await leader.get(root+'/workbooks/'+intake.body.workbook.id).expect(200)).body.workbook.notes,'Synthetic strategy notes');
+    await clerk.post(intakeEndpoint).set('Origin',origin).field('reviewed','true')
+      .field('context',JSON.stringify(intakeContext)).attach('workbook',intakeFile,'sample.xlsx').expect(409);
+    assert.equal((await leader.get(root+'/matches').expect(200)).body.matches.length,beforeCount+1);
+
 
     const endpoint=root+'/matches/'+matchId+'/tab-results';
     const dps=(memberId:string,rank:number)=>({
