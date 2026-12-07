@@ -7,38 +7,48 @@ const fmt=(value:number|null|undefined)=>value==null?'—':value.toLocaleString(
 const key=(row:ExportRow)=>row.field+':'+row.row;
 const PAGE_SIZE=25;
 
+const metricGroups:{label:string;metrics:ExportMetric[]}[]=[
+  {label:'Combat & support',metrics:['Player Damage','Kill','Assist','Heal','Revive','Endure','Deaths']},
+  {label:'Objectives',metrics:['Building Damage','Flag Repair','Boss Damage','Boss Kill','Monster']}
+];
 function PlayerDetail({player,rows,id,flag}:{player:ExportRow;rows:ExportRow[];id:string;flag:PlayerReviewFlag|null}){
   const [cohort,setCohort]=useState<'own'|'other'>('own');
   const insights=useMemo(()=>playerContributionInsights(rows,player,cohort),[rows,player,cohort]);
-  return <section className="league-player-detail" id={id} aria-label={player.player+' performance details'}>
-      <h4>{player.player} · {player.job}</h4>
-      <p className="roster-note">{player.guild} · {player.field} · Source row {player.row}. Compare the same class and battlefield; own-guild peers exclude this entry. Coverage shows known/recorded entries. No average is inferred for an empty cohort.</p>
-      {flag&&<div className="league-review-flag-detail">
-        <strong>⚑ Flagged for review · {flag.label}</strong>
-        <p className="roster-note">Recorded value: {fmt(flag.value)} · Own guild class peer average: {metricDisplay({entries:flag.entries,known:flag.known,total:flag.peerTotal},true)} · {flag.known}/{flag.entries} peers known. Check role, assignments, fight time and other contributions before drawing conclusions. This is a metric-level review prompt, not a disciplinary finding.</p>
-      </div>}
-      <div className="league-player-insights">
-        <div className="league-insight-heading">
-          <h5>Contribution highlights</h5>
-          <label>Compare with <select value={cohort} onChange={e=>setCohort(e.target.value as 'own'|'other')}>
-            <option value="own">Own guild class peers</option>
-            <option value="other">Opponent guild class peers</option>
-          </select></label>
-        </div>
-        <p className="roster-note">Same class, same battlefield, same match. Tags require {INSIGHT_MIN_PEERS}+ known peers and {INSIGHT_MIN_COVERAGE}%+ metric coverage. Above average: +20%; Standout: +50%; Exceptional: 2× or more. These are contribution comparisons, not overall player grades.</p>
-        {insights.length>0?<div className="league-insight-grid">{insights.map(tag=><div className="league-insight-tag" key={tag.metric} data-tier={tag.tier}>
-          <strong>{tag.label}</strong>
-          <small>{tag.tier} · {tag.known}/{tag.entries} peers known</small>
-        </div>)}</div>:<p className="roster-note">No qualifying highlights for this peer group. See all recorded values below.</p>}
-        <p className="roster-note">Zero-peer baselines show raw values, not multipliers. Damage Taken, Deaths and unverified Monster are shown in the detailed table without achievement tiers.</p>
-      </div>
-      <div className="league-merged-table"><table><thead><tr><th>Metric</th><th>Player</th><th>Own guild peer average</th><th>Other guild class average</th></tr></thead>
-      <tbody>{performanceMetrics.map(m=>{
-        const peers=playerPeerMetrics(rows,player,m);
-        return <tr key={m}><td>{exportMetricLabel(m)}</td><td>{fmt(player.metrics[m])}</td><td>{metricDisplay(peers.own,true)}<small className="league-export-coverage">{peers.own.known}/{peers.own.entries} known</small></td><td>{metricDisplay(peers.other,true)}<small className="league-export-coverage">{peers.other.known}/{peers.other.entries} known</small></td></tr>;
-      })}</tbody></table></div>
-      <p className="roster-note">Damage is accumulated, not DPS. Death counts, support and objectives require role and match context; no automated disciplinary or individual score is produced.</p>
-    </section>;
+  return <section className="league-player-detail league-player-compact" id={id} aria-label={player.player+' performance details'}>
+    <div className="league-compact-player-heading">
+      <div><h4>{player.player} · {player.job}</h4><small>{player.guild} · {player.field}</small></div>
+      <label>Highlights vs <select value={cohort} onChange={e=>setCohort(e.target.value as 'own'|'other')}>
+        <option value="own">Own guild class</option><option value="other">Opponent class</option>
+      </select></label>
+    </div>
+    {flag&&<div className="league-review-flag-detail">
+      <strong>⚑ Flagged for review · {flag.label}</strong>
+      <p className="roster-note">Player {fmt(flag.value)} · Own peers {metricDisplay({entries:flag.entries,known:flag.known,total:flag.peerTotal},true)} · {flag.known}/{flag.entries} known. Check assignment and context.</p>
+    </div>}
+    {insights.length>0?<div className="league-compact-highlights" aria-label="Contribution highlights">{insights.map(tag=><div className="league-compact-tag" key={tag.metric} data-tier={tag.tier}>
+      <strong>{tag.label}</strong><small>{tag.tier} · {tag.known}/{tag.entries} known</small>
+    </div>)}</div>:<p className="league-compact-empty">No qualifying highlights against this peer group.</p>}
+    <div className="league-compact-metrics">
+      {metricGroups.map(group=><section key={group.label} className="league-compact-metric-group">
+        <h5>{group.label}</h5>
+        <div className="league-compact-metric-scroll"><table>
+          <thead><tr><th scope="col">Metric</th><th scope="col">Player</th><th scope="col">Own avg.</th><th scope="col">Rival avg.</th></tr></thead>
+          <tbody>{group.metrics.map(m=>{
+            const peers=playerPeerMetrics(rows,player,m);
+            return <tr key={m}><th scope="row">{exportMetricLabel(m)}</th><td className="league-compact-player-value">{fmt(player.metrics[m])}</td>
+              <td>{metricDisplay(peers.own,true)}<small className="league-compact-coverage" aria-label={peers.own.known+' of '+peers.own.entries+' known'}>{peers.own.known}/{peers.own.entries}</small></td>
+              <td>{metricDisplay(peers.other,true)}<small className="league-compact-coverage" aria-label={peers.other.known+' of '+peers.other.entries+' known'}>{peers.other.known}/{peers.other.entries}</small></td></tr>;
+          })}</tbody>
+        </table></div>
+      </section>)}
+    </div>
+    <div className="league-compact-review-footer">
+      <small>Same class & battlefield · known/recorded peers · — = unknown</small>
+      <details><summary>How comparisons work</summary>
+        <p className="roster-note">Source row {player.row}. Own-guild average excludes this player. Tags require {INSIGHT_MIN_PEERS}+ known peers and {INSIGHT_MIN_COVERAGE}%+ coverage. Above average: +20%; Standout: +50%; Exceptional: 2× or more. Zero baselines show raw values. Damage is cumulative, not DPS; Deaths, Damage Taken and Monster are contextual, not graded. Check role, assignments, fight time and other contributions before drawing conclusions. No overall score or automated discipline.</p>
+      </details>
+    </div>
+  </section>;
 }
 
 

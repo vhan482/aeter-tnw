@@ -146,33 +146,63 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
 
     </section>
     {!!rows.length&&<>
-      <h2>Match analysis</h2>
-      <p role="status">{fileName} · {rows.length} validated battlefield entries · {saved?'Saved/shared':'Local preview'}</p>
-      {saved&&<><p className="roster-note">Match: {dateLabel(saved.occurredAt)} · {saved.stage||'Stage unknown'} · {saved.result||'Result unknown'} · Uploaded by {saved.uploader||'Unknown'} on {dateLabel(saved.createdAt)}. <a href={root+'/workbooks/'+saved.id+'/file'}>Download original XLSX</a></p>
-      {saved.notes&&<div className="league-saved-notes"><strong>Match comments</strong><p>{saved.notes}</p></div>}
-      <details><summary>Review extracted player rows ({rows.length})</summary>
-        <p className="roster-note">Damage Taken corresponds to the original Endure column. Source workbook is unchanged.</p>
-        <div className="league-merged-table"><table><thead><tr><th>Field</th>{exportHeaders.map(h=><th key={h}>{exportMetricLabel(h)}</th>)}</tr></thead><tbody>
-        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row}><td>{r.field}</td><td>{r.guild}</td><td>{r.player}</td><td>{r.job}</td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}</td>)}</tr>)}
-        </tbody></table></div>
-        <div className="league-export-controls"><button type="button" disabled={rowPage===0} onClick={()=>setRowPage(v=>v-1)}>Previous rows</button><span>{rowPage*50+1}–{Math.min(rows.length,(rowPage+1)*50)} of {rows.length}</span><button type="button" disabled={(rowPage+1)*50>=rows.length} onClick={()=>setRowPage(v=>v+1)}>Next rows</button></div>
-      </details>
-      </>}
-      <div className="league-export-controls">
-        <label>Battlefield<select value={field} onChange={e=>setField(e.target.value as ExportBattlefield|'ALL')}><option value="MAIN">Main</option><option value="SUB">Sub</option><option value="ALL">Combined</option></select></label>
-        <label>Values<select value={mode} onChange={e=>setMode(e.target.value as 'count'|'share')}><option value="count">Player count</option><option value="share">Share of guild entries</option></select></label>
-        <label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option value="difference">Largest difference</option><option value="own">Aeternum count</option><option value="other">Opponent count</option><option value="name">Alphabetical</option><option value="custom">Custom order</option></select></label>
-        <button type="button" onClick={()=>setReverse(v=>!v)}>Swap sides</button>
-        <button type="button" disabled={saving||busy} onClick={()=>{setRows([]);setFileName('');setHidden([]);setSource(null);setSaved(null);setReviewed(false);}}>Close analysis</button>
-      </div>
-      <details><summary>Visible classes and custom order</summary>
+      <section className="league-analysis-toolbar" aria-label="Match analysis controls" key={saved?.id??fileName}>
+        <div className="league-analysis-heading">
+          <div className="league-analysis-identity">
+            <span className="roster-eyebrow">MATCH ANALYSIS</span>
+            <h2>Aeternum <span>vs</span> {opponent}</h2>
+            <p className="league-analysis-meta">{saved?dateLabel(saved.occurredAt):'Unsaved workbook preview'} · {rows.length} battlefield entries{saved?.stage&&saved.stage!=='OTHER'?' · '+saved.stage.toLowerCase().replace(/^./,s=>s.toUpperCase()):''}</p>
+          </div>
+          <div className="league-analysis-actions">
+            <span className="league-match-result" data-result={saved?.result??'UNKNOWN'}>{saved?({WIN:'Victory',LOSS:'Defeat',DRAW:'Draw'}[saved.result as 'WIN'|'LOSS'|'DRAW']??'Result unknown'):'Local preview'}</span>
+            <button type="button" disabled={saving||busy} onClick={()=>{if(source&&!window.confirm('Discard this unsaved workbook preview?'))return;setRows([]);setFileName('');setHidden([]);setSource(null);setSaved(null);setReviewed(false);}}>{saved?'Close analysis':'Discard preview'}</button>
+          </div>
+        </div>
+        <div className="league-analysis-navigation">
+          <div className="league-field-switch" role="group" aria-label="Battlefield">
+            {([['MAIN','Main'],['SUB','Sub'],['ALL','Combined']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={field===value} onClick={()=>setField(value)}>{label}</button>)}
+          </div>
+          <div className="league-analysis-quick-stats" aria-live="polite"><strong>Aeternum {result.totals[0]}</strong><span>·</span><strong>{opponent} {result.totals[1]}</strong><small>battlefield entries</small></div>
+        </div>
+        <div className="league-analysis-disclosures">
+          <details className="league-analysis-disclosure">
+            <summary>Display settings{hidden.length>0?' · '+hidden.length+' hidden':''}</summary>
+            <div className="league-export-controls">
+              <label>Values<select value={mode} onChange={e=>setMode(e.target.value as 'count'|'share')}><option value="count">Player count</option><option value="share">Share of guild entries</option></select></label>
+              <label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option value="difference">Largest difference</option><option value="own">Aeternum count</option><option value="other">Opponent count</option><option value="name">Alphabetical</option><option value="custom">Custom order</option></select></label>
+              <button type="button" aria-pressed={reverse} onClick={()=>setReverse(v=>!v)}>Swap sides</button>
+              <button type="button" onClick={()=>{setMode('count');setSort('difference');setHidden([]);setCustom([...allClasses]);setReverse(false);}}>Reset display</button>
+            </div>
+      <details><summary>Customize visible classes & order</summary>
         <div className="league-export-controls"><button type="button" onClick={()=>setHidden([])}>Show all</button><button type="button" onClick={()=>setHidden(allClasses)}>Hide all</button></div>
         {custom.map((job,i)=><div className="league-export-class" key={job}>
           <label><input type="checkbox" checked={!hidden.includes(job)} onChange={e=>setHidden(old=>e.target.checked?old.filter(v=>v!==job):[...old,job])}/>{job}</label>
           <button type="button" disabled={i===0} aria-label={'Move '+job+' up'} onClick={()=>move(job,-1)}>↑</button><button type="button" disabled={i===custom.length-1} aria-label={'Move '+job+' down'} onClick={()=>move(job,1)}>↓</button>
         </div>)}
       </details>
-      <p className="roster-note">{field==='ALL'?'Combined counts are battlefield entries, not unique players.':'Counts are recorded battlefield entries.'} Shares use all entries, not just visible classes.</p>
+            <p className="roster-note">Shares use all entries, not just visible classes.</p>
+          </details>
+          <details className="league-analysis-disclosure">
+            <summary>Match details & source{saved?.notes?' · Comments':''}</summary>
+            <p className="roster-note">Workbook: {fileName} · {saved?'Saved/shared':'Local preview only'}.</p>
+            {saved&&<>
+              <p className="roster-note">Stage: {saved.stage||'Not specified'} · Uploaded by {saved.uploader||'Unknown'} on {dateLabel(saved.createdAt)}.</p>
+              <a className="league-source-download" href={root+'/workbooks/'+saved.id+'/file'}>Download original XLSX</a>
+              {saved.notes&&<div className="league-saved-notes"><strong>Match comments</strong><p>{saved.notes}</p></div>}
+      <details><summary>View original data rows ({rows.length})</summary>
+        <p className="roster-note">Damage Taken corresponds to the original Endure column. Source workbook is unchanged.</p>
+        <div className="league-merged-table"><table><thead><tr><th>Field</th>{exportHeaders.map(h=><th key={h}>{exportMetricLabel(h)}</th>)}</tr></thead><tbody>
+        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row}><td>{r.field}</td><td>{r.guild}</td><td>{r.player}</td><td>{r.job}</td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}</td>)}</tr>)}
+        </tbody></table></div>
+        <div className="league-export-controls"><button type="button" disabled={rowPage===0} onClick={()=>setRowPage(v=>v-1)}>Previous rows</button><span>{rowPage*50+1}–{Math.min(rows.length,(rowPage+1)*50)} of {rows.length}</span><button type="button" disabled={(rowPage+1)*50>=rows.length} onClick={()=>setRowPage(v=>v+1)}>Next rows</button></div>
+      </details>
+            </>}
+            {!saved&&<p className="roster-note">Review source rows in the upload panel above before saving.</p>}
+          </details>
+        </div>
+        {field==='ALL'&&<p className="roster-note league-combined-note">Combined counts represent battlefield entries, not unique players.</p>}
+      </section>
+      <h3 className="league-lineup-title">Class lineup comparison</h3>
       <div className="league-export-grid league-export-heading"><strong>{reverse?opponent:'Aeternum'} · {result.totals[reverse?1:0]}</strong><strong>Class</strong><strong>{reverse?'Aeternum':opponent} · {result.totals[reverse?0:1]}</strong></div>
       {classes.map(r=>{
         const left=reverse?r.other:r.own,right=reverse?r.own:r.other,li=reverse?1:0,ri=reverse?0:1;
