@@ -8,7 +8,7 @@ import {eq,inArray} from 'drizzle-orm';
 import {createApp} from './app.js';
 import {loadConfig} from './config.js';
 import {hashPassword} from './auth/password.js';
-import {members,officerAccounts,officerSessions,officerAudit,rosterPlans,rosterParties,rosterAssignments,rosterPlanHistory} from './db/schema.js';
+import {members,officerAccounts,officerSessions,officerAudit,rosterPlans,rosterParties,rosterAssignments,rosterPlanHistory,leagueMatches,leagueWorkbookImports,leaguePlayerTabResults} from './db/schema.js';
 const url=process.env.AUTH_TEST_DATABASE_URL;
 test('strategic roster: authenticated drafts, database uniqueness, stale version, departure and archival', {skip:!url},async()=>{
  const pool=new pg.Pool({connectionString:url!,max:3}),db=drizzle(pool);
@@ -17,6 +17,7 @@ test('strategic roster: authenticated drafts, database uniqueness, stale version
  const a=randomUUID(),b=randomUUID(),p=randomUUID(),q=randomUUID(),password='fixture-only-planner-password-2026';
  const users=[{id:randomUUID(),username:'planner-leader',role:'GUILD_LEADER'},{id:randomUUID(),username:'planner-officer',role:'OFFICER'},{id:randomUUID(),username:'planner-clerk',role:'CLERK'}];
  let planId:string|undefined;
+ const matchId=randomUUID(),olderId=randomUUID();
  try{
    await db.insert(members).values([{id:a,characterName:'Planner fixture active',memberStatus:'ACTIVE'},{id:b,characterName:'Planner fixture departed',memberStatus:'LEFT'}]);
    const passwordHash=await hashPassword(password);
@@ -24,6 +25,19 @@ test('strategic roster: authenticated drafts, database uniqueness, stale version
    for(const [i,agent] of [leader,officer,clerk].entries())await agent.post('/api/auth/login').set('Origin',origin).send({username:users[i].username,password}).expect(200);
    const party={id:p,name:'Fixture party',field:'MAIN',raid:'Alpha',capacity:5,memberIds:[a],leaderId:a};
    const draft={name:'Fixture plan',eventOn:'2026-12-08',mainCapacity:60,subCapacity:90,parties:[party]};
+   await db.insert(leagueMatches).values([{id:matchId,opponentGuild:'Fixture opponent',occurredAt:new Date('2026-12-08T10:00:00Z')},{id:olderId,opponentGuild:'Older fixture',occurredAt:new Date('2026-12-07T10:00:00Z')}]);
+   await db.insert(leaguePlayerTabResults).values([{matchId,memberId:a,battlefield:'MAIN',tab:'DPS',sourceReference:'fixture overlap',metrics:{kills:99,playerDamageRaw:'9B'}},{matchId:olderId,memberId:a,battlefield:'SUB',tab:'SUPPORT',sourceReference:'fixture reviewed',metrics:{revives:2,healingRaw:'1.2B'}}]);
+   await db.insert(leagueWorkbookImports).values({matchId,originalName:'fixture.csv',sha256:'f'.repeat(64),bytes:1,workbook:Buffer.from('x'),rowCount:2,rows:[{field:'MAIN',guild:'Aeternum',player:'Planner fixture active',job:'Fixture',row:2,metrics:{Kill:7,'Player Damage':123}},{field:'MAIN',guild:'Fixture opponent',player:'Planner fixture active',job:'Fixture',row:3,metrics:{Kill:1000}}]});
+   await request(app).get(base+'/member-pool').expect(401);
+   const poolResult=await clerk.get(base+'/member-pool').expect(200);
+   assert.equal(poolResult.body.match.id,matchId);
+   assert.equal(poolResult.body.leagueSource,'WORKBOOK');
+   assert.equal(poolResult.body.session,null);
+   assert.equal(poolResult.body.members.find((m:{id:string})=>m.id===a).league[0].metrics.Kill,'7');
+   const fallback=await officer.get(base+'/member-pool?matchId='+olderId).expect(200);
+   assert.equal(fallback.body.leagueSource,'SCREENSHOT');
+   assert.equal(fallback.body.members.find((m:{id:string})=>m.id===a).league[0].metrics.Heal,'1200000000');
+   await officer.get(base+'/member-pool?matchId='+randomUUID()).expect(404);
    await request(app).get(base).expect(401);
    await officer.post(base).send(draft).expect(403);
    await clerk.post(base).set('Origin',origin).send(draft).expect(403);
@@ -52,6 +66,9 @@ test('strategic roster: authenticated drafts, database uniqueness, stale version
    assert.equal((await db.select().from(rosterPlanHistory).where(eq(rosterPlanHistory.planId,planId))).length,3);
  }finally{
    if(planId){await db.delete(rosterPlanHistory).where(eq(rosterPlanHistory.planId,planId));await db.delete(rosterAssignments).where(eq(rosterAssignments.planId,planId));await db.delete(rosterParties).where(eq(rosterParties.planId,planId));await db.delete(rosterPlans).where(eq(rosterPlans.id,planId));}
+   await db.delete(leagueWorkbookImports).where(eq(leagueWorkbookImports.matchId,matchId));
+   await db.delete(leaguePlayerTabResults).where(inArray(leaguePlayerTabResults.matchId,[matchId,olderId]));
+   await db.delete(leagueMatches).where(inArray(leagueMatches.id,[matchId,olderId]));
    const ids=users.map(u=>u.id);
    await db.delete(officerSessions).where(inArray(officerSessions.officerId,ids));
    await db.delete(officerAudit).where(inArray(officerAudit.actorId,ids));
