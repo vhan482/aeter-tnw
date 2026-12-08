@@ -117,6 +117,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
   const [fileName,setFileName]=useState('');
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const [pinned,setPinned]=useState(true);
   const [field,setField]=useState<ExportBattlefield|'ALL'>('MAIN');
   const [analysisTab,setAnalysisTab]=useState<'lineup'|'class'|'players'>('lineup');
   function chooseField(value:ExportBattlefield|'ALL'){setField(value);}
@@ -203,11 +204,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
         </div>
       </section>
       {saved&&<div className="league-dashboard-counts">{(['MAIN','SUB'] as const).map(f=>{const counts=lineup(rows,f,opponent).totals;return <div key={f}><small>{f==='MAIN'?'Main battlefield':'Sub battlefield'}</small><strong><span className="league-team-home">{counts[0]}</span> <span>vs</span> <span className="league-team-opponent">{counts[1]}</span></strong><small>Aeternum / {opponent}</small></div>;})}</div>}
-      {saved&&<LeagueGuildComparison rows={rows} field={field} opponent={opponent} onField={chooseField}/>}
-      {saved&&<LeagueNotableMentions key={saved.id} rows={rows} opponent={opponent} field={field} onField={chooseField} whaleKeys={whaleReady?whaleState.keys:new Set<string>()} whaleReady={whaleReady} whaleError={whaleState.id===savedId?whaleState.error:''} onReloadWhales={()=>setWhaleReload(v=>v+1)}/>}
-      <div className="league-dashboard-detail-toggle"><div><strong>Detailed battle analysis</strong><small>Compare class lineups, contribution metrics and individual players.</small></div><button type="button" aria-expanded={analysisOpen} aria-controls="league-detailed-analysis" onClick={()=>setAnalysisOpen(v=>!v)}>{analysisOpen?'Hide battle analysis':'View battle analysis'}</button></div>
-      <div id="league-detailed-analysis" hidden={!analysisOpen}>
-      <div className="league-sticky-controls" aria-label="Battlefield and display filters">
+      <div className="league-sticky-controls" data-pinned={pinned} aria-label="Battlefield and display filters">
         <div className="league-sticky-main">
         <div className="league-analysis-navigation">
           <div className="league-field-switch" role="group" aria-label="Battlefield">
@@ -216,8 +213,9 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
           <div className="league-analysis-quick-stats" aria-live="polite"><strong className="league-team-home">Aeternum {result.totals[0]}</strong><span>·</span><strong className="league-team-opponent">{opponent} {result.totals[1]}</strong><small>battlefield entries</small></div>
         </div>
 
+          <button type="button" className="league-pin-toggle" aria-pressed={pinned} onClick={()=>setPinned(v=>!v)}>{pinned?'Pinned':'Unpinned'}</button>
           <details className="league-analysis-disclosure league-sticky-settings" ref={settingsRef}>
-            <summary>Display settings{hidden.length>0?' · '+hidden.length+' hidden':''}</summary>
+            <summary>Class display settings{hidden.length>0?' · '+hidden.length+' hidden':''}</summary>
             <div className="league-sticky-settings-body">
             <div className="league-export-controls">
               <label>Values<select value={mode} onChange={e=>setMode(e.target.value as 'count'|'share')}><option value="count">Player count</option><option value="share">Share of guild entries</option></select></label>
@@ -239,6 +237,10 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
         </div>
         {field==='ALL'&&<small className="league-sticky-combined">Combined counts are battlefield entries, not unique players.</small>}
       </div>
+      {saved&&<LeagueGuildComparison rows={rows} field={field} opponent={opponent} onField={chooseField}/>}
+      {saved&&<LeagueNotableMentions key={saved.id} rows={rows} opponent={opponent} field={field} onField={chooseField} whaleKeys={whaleReady?whaleState.keys:new Set<string>()} whaleReady={whaleReady} whaleError={whaleState.id===savedId?whaleState.error:''} onReloadWhales={()=>setWhaleReload(v=>v+1)}/>}
+      <div className="league-dashboard-detail-toggle"><div><strong>Detailed battle analysis</strong><small>Compare class lineups, contribution metrics and individual players.</small></div><button type="button" aria-expanded={analysisOpen} aria-controls="league-detailed-analysis" onClick={()=>setAnalysisOpen(v=>!v)}>{analysisOpen?'Hide battle analysis':'View battle analysis'}</button></div>
+      <div id="league-detailed-analysis" hidden={!analysisOpen}>
       <div className="member-performance-tabs league-analysis-tabs" role="group" aria-label="Battle analysis sections">{([["lineup","Class lineup"],["class","Class performance"],["players","Player performance"]] as const).map(([key,label])=><button type="button" key={key} aria-pressed={analysisTab===key} onClick={()=>setAnalysisTab(key)}>{label}</button>)}</div>
       <div hidden={analysisTab!=='lineup'}>
       <h3 className="league-lineup-title">Class lineup comparison</h3>

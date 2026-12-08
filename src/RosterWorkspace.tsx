@@ -319,16 +319,18 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
               <button type="submit" className="roster-primary" disabled={busy}>{busy?'Saving…':'Save member'}</button>
             </form>
           </>:selected?<>
-            <div className="roster-card-title"><div className="registry-profile-identity" style={classAccent(registryFields(selected,observations).job)}><ClassBadge job={registryFields(selected,observations).job}/><div><h2>{selected.characterName}</h2><p><span className="registry-job-name">{registryFields(selected,observations).job??'Class unknown'}</span> · {selected.combatRole||'Role unknown'}</p></div></div>
-              <button onClick={()=>edit(selected)}>Edit</button></div>
-            <div className="roster-row-actions registry-whale-actions"><button type="button" className="registry-whale-toggle" disabled={!whaleReady||whaleBusy} aria-pressed={whaleReady&&isWhale(selected)} onClick={()=>void toggleRegistryWhale(selected)}>{!whaleReady?'Whale tag unavailable':isWhale(selected)?'🐋 Whale · unmark':'Mark whale'}</button><small className="roster-note">Shared across League matches.</small></div>
-            <div className="roster-profile-facts"><span>Membership: <b>{labels[selected.memberStatus]}</b></span>
-              <span>Guild rank: <b>{observations.get(selected.id)?.position??selected.guildRole??'—'}</b></span>
-              <span>Joined: <b>{selected.joinedOn||'Unknown'}</b></span>
+            <div className="registry-profile-head">
+              <div className="registry-profile-summary">
+                <div className="registry-profile-identity" style={classAccent(registryFields(selected,observations).job)}><ClassBadge job={registryFields(selected,observations).job}/><div><h2>{selected.characterName}</h2><p><span className="registry-job-name">{registryFields(selected,observations).job??'Class unknown'}</span> · {selected.combatRole||'Role unknown'}</p></div></div>
+                <div className="roster-profile-facts"><span>Membership: <b>{labels[selected.memberStatus]}</b></span><span>Guild rank: <b>{observations.get(selected.id)?.position??selected.guildRole??'—'}</b></span><span>Joined: <b>{selected.joinedOn||'Unknown'}</b></span></div>
+                <div className="roster-row-actions registry-whale-actions"><button type="button" onClick={()=>edit(selected)}>Edit member</button><button type="button" className="registry-whale-toggle" disabled={!whaleReady||whaleBusy} aria-pressed={whaleReady&&isWhale(selected)} onClick={()=>void toggleRegistryWhale(selected)}>{!whaleReady?'Whale tag unavailable':isWhale(selected)?'🐋 Whale · unmark':'Mark whale'}</button><small className="roster-note">Shared across League matches.</small></div>
               </div>
-            <MemberMembershipPanel key={selected.id} member={selected} role={officer.role} onExpired={onExpired} onChanged={()=>loadMembers()}/>
-            <details><summary>Record details</summary><p className="roster-note">Record version: {selected.version}. Member identities are linked by stable member ID.</p></details>
-            <div className="member-performance-gr"><small>Latest Dossier GR</small><strong>{knownGearScore(observations.get(selected.id))?.toLocaleString()??'—'}</strong><span>{observations.has(selected.id)&&syncPlan?.snapshot?new Date(syncPlan.snapshot.capturedAt??syncPlan.snapshot.createdAt).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'No matched latest observation'}</span></div>
+              <div className="member-performance-gr"><small>Latest Dossier GR</small><strong>{knownGearScore(observations.get(selected.id))?.toLocaleString()??'—'}</strong><span>{observations.has(selected.id)&&syncPlan?.snapshot?new Date(syncPlan.snapshot.capturedAt??syncPlan.snapshot.createdAt).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'No matched latest observation'}</span></div>
+            </div>
+            <div className="registry-profile-management">
+              <MemberMembershipPanel key={selected.id} member={selected} role={officer.role} onExpired={onExpired} onChanged={()=>loadMembers()}/>
+              <details className="registry-record-details"><summary>Record details</summary><p className="roster-note">Record version: {selected.version}. Member identities are linked by stable member ID.</p></details>
+            </div>
             <div className="member-performance-tabs profile-navigation" role="group" aria-label="Member profile sections">{([["overview","Overview"],["league","Guild League"],["mirror","Mirror World"]] as const).map(([key,label])=><button type="button" key={key} aria-pressed={profileTab===key} onClick={()=>setProfileTab(key)}>{label}</button>)}</div>
             {profileTab==='overview'&&<><MemberMirrorProfile key={selected.id+':pve:'+whaleVersion} memberId={selected.id} onExpired={onExpired} compact onOpen={()=>setProfileTab('mirror')}/><MemberPvpOverview key={selected.id+':pvp:'+whaleVersion} memberId={selected.id} combatRole={selected.combatRole} onExpired={onExpired} onOpen={()=>setProfileTab('league')}/></>}
             {profileTab==='league'&&<MemberPerformanceProfile key={selected.id+":"+whaleVersion} memberId={selected.id} characterName={selected.characterName} combatRole={selected.combatRole} onExpired={onExpired}/>}

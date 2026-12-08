@@ -24,3 +24,7 @@
 
 /* Class accents are presentation-only; former-member and selection indicators stay separate. */
 .sr-workspace .sr-class-card{border:1px solid var(--class-accent,#8694a8);border-inline-start-width:3px}.sr-workspace .sr-former{border-style:dashed}.sr-class-heading{display:flex;align-items:center;gap:6px;min-width:0}.sr-class-heading b{overflow-wrap:anywhere}.sr-class-mark{display:inline-flex;flex:none;align-items:center;justify-content:center;width:24px;height:24px;border:1px solid var(--class-accent,#8694a8);border-radius:5px;color:var(--class-accent,#8694a8);background:#152030;font-weight:700;font-size:10px;line-height:1;overflow:hidden}.sr-class-mark img{width:100%;height:100%;object-fit:contain}.sr-pool-list h3.sr-class-heading{color:var(--class-accent,#8694a8)}.sr-source>details{width:100%}.sr-source>details label{margin-top:8px}
+
+/* Keep desktop sticky member pool; short viewports need access to all controls. */
+.sr-workspace{gap:12px}.sr-toolbar,.sr-source{gap:8px;padding:10px}.sr-metrics>div{padding:10px}.sr-workspace .sr-pool{align-self:start}.sr-workspace .sr-tabs{gap:5px}.sr-workspace .sr-party-head{gap:6px}
+@media(max-height:680px){.sr-workspace .sr-pool{position:static}}

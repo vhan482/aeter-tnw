@@ -97,3 +97,6 @@
 .mirror-benchmark-settings{margin:12px 0;font-size:.9rem}.mirror-benchmark-settings fieldset{border:0;padding:10px 0;margin:0;display:grid;gap:10px;min-width:0}.mirror-benchmark-settings legend{padding:0;color:#e5cda5}.mirror-support-classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:7px}.mirror-benchmark-settings .roster-field{max-width:400px}.mirror-performance-table{min-width:980px}.mirror-performance-table th small{display:block;color:#a8bbd1;font-weight:normal}
 
 .mirror-filter-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin:12px 0}.mirror-performance-table{min-width:1170px}.mirror-performance-table td:nth-child(8),.mirror-performance-table td:nth-child(9){white-space:nowrap;font-variant-numeric:tabular-nums}
+
+.mirror-world{gap:16px;min-width:0}.mirror-world>.roster-card{padding:16px}.mirror-world .roster-card-title{margin-bottom:10px;align-items:center}.mirror-world .mirror-filter-controls{gap:8px;margin:8px 0}.mirror-world .mirror-performance-table :is(th,td){padding:8px 9px}.mirror-world .mirror-summary-metrics{margin:8px 0;gap:8px}.mirror-world .mirror-summary-metrics>div{padding:10px}
+@media(max-width:740px){.mirror-world>.roster-card{padding:12px}}
