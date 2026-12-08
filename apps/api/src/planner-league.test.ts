@@ -39,5 +39,11 @@ test('Class accents are stable, family-consistent and use safe missing-art fallb
  assert.notEqual(classVisual('Knight').accent,classVisual('Priest').accent);
  assert.equal(classVisual('Flurry Dancer').mark,'FD');
  assert.equal(classVisual(null).mark,'?');
- assert.equal(classVisual('Creator').iconPath,null);
+ assert.equal(classVisual('Creator').iconPath,'/api/management/job-icons/creator.webp');
+ assert.equal(classVisual('Assassin Cross').iconPath,'/api/management/job-icons/assassincross.webp');
+ assert.equal(classVisual('Swordsman').iconPath,'/api/management/job-icons/swordman.webp');
+ assert.equal(classVisual('White Smith').iconPath,'/api/management/job-icons/whitesmith.webp');
+ assert.equal(classVisual('Flurry Dancer').iconPath,null);
+ assert.equal(classVisual('constructor').iconPath,null);
+ assert.equal(classVisual('../creator').iconPath,null);
 });
