@@ -1,0 +1,23 @@
+.sr-workspace{min-width:0;display:grid;gap:16px;color:inherit}
+.sr-heading,.sr-toolbar,.sr-source,.sr-raid>header,.sr-party-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sr-heading{justify-content:space-between}.sr-heading h1{font-size:1.75rem;margin:4px 0}.sr-heading p{margin:4px 0;color:#a5b3c4}.sr-heading small{letter-spacing:.15em;color:#d8b46b}
+.sr-toolbar,.sr-source{padding:12px;border:1px solid #344052;border-radius:8px;background:#161e2a}.sr-toolbar label,.sr-source label,.sr-fields label{display:grid;gap:4px;font-size:.78rem;color:#aab7c8;min-width:0}
+.sr-toolbar label{flex:1;min-width:140px}.sr-workspace input,.sr-workspace select{width:100%;min-width:0;border:1px solid #3a475a;background:#101723;color:#e9edf4;border-radius:5px;padding:8px;font:inherit}
+.sr-workspace button{cursor:pointer}.sr-workspace button:disabled{cursor:not-allowed;opacity:.55}.sr-workspace button:focus-visible,.sr-workspace input:focus-visible,.sr-workspace select:focus-visible{outline:2px solid #e5c77b;outline-offset:2px}
+.sr-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.sr-metrics>div{display:grid;gap:4px;padding:12px;background:#1b2432;border:1px solid #344052;border-radius:8px}.sr-metrics small{color:#aab7c8}.sr-metrics b{font-size:1.3rem;color:#e5c77b}
+.sr-source{font-size:.82rem}.sr-source label{flex:1;min-width:180px}.sr-source small{flex-basis:100%;color:#aab7c8}
+.sr-board{display:grid;grid-template-columns:minmax(210px,280px) minmax(0,1fr);gap:14px;align-items:start}
+.sr-pool{position:sticky;top:16px;border:1px solid #344052;border-radius:10px;background:#161e2a;padding:12px;min-width:0;display:grid;gap:8px}
+.sr-pool h2,.sr-raid h2{font-size:1rem;margin:0;color:#e5c77b}.sr-pool h2 span{float:right;color:#aab7c8}
+.sr-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sr-fields label:last-of-type:nth-child(odd){grid-column:1/-1}
+.sr-pool-list{max-height: min(55vh,620px);overflow:auto;overscroll-behavior:contain;display:grid;gap:6px;padding-right:4px}
+.sr-pool-list h3{font-size:.75rem;color:#8fb3e6;margin:8px 0 4px}
+.sr-pool-player,.sr-player-main{display:grid;gap:3px;text-align:left;width:100%;min-width:0;overflow-wrap:anywhere}
+.sr-pool-player{background:#222c3a;border:1px solid #344052;border-radius:6px;padding:8px;color:#edf2f8}.sr-pool-player[aria-pressed=true],.sr-player-main[aria-pressed=true]{outline:2px solid #e5c77b}
+.sr-pool-player small,.sr-player small{font-size:.72rem;color:#aab7c8}.sr-pool-player small:first-of-type,.sr-player small:first-of-type{color:#9fc5f1}
+.sr-canvas{min-width:0;display:grid;gap:12px}.sr-tabs{display:flex;gap:6px;flex-wrap:wrap}.sr-tabs button[aria-pressed=true]{color:#e5c77b;border-color:#d8b46b}
+.sr-raid{border:1px solid #344052;background:#161e2a;border-radius:10px;padding:12px;min-width:0}.sr-raid>header{margin-bottom:10px}.sr-raid>header small{margin-right:auto;color:#aab7c8}.sr-party-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px}
+.sr-party{border:1px solid #4c6372;border-radius:8px;background:#1b2432;padding:9px;display:grid;gap:6px;align-content:start;min-width:0}
+.sr-party-head{flex-wrap:nowrap}.sr-party-head input{flex:1;font-weight:600}.sr-party-head strong{white-space:nowrap;color:#a8d9b9}.sr-party-stats{display:grid;gap:3px;color:#abb9cc;font-size:.73rem}
+.sr-player{display:flex;gap:5px;align-items:center;background:#283344;border-radius:5px;padding:5px;border:1px solid transparent;min-width:0}.sr-player-main{border:0;background:transparent;color:inherit;padding:3px;flex:1}.sr-player>button:last-child:not(.sr-player-main){flex:none}.sr-former{border-color:#dc7777}.sr-drop{border:1px dashed #738299!important;min-height:38px;background:transparent!important}.sr-party details{font-size:.8rem;color:#aab7c8}.sr-party details .sr-fields{margin-top:8px}
+@media(max-width:760px){.sr-board{grid-template-columns:1fr}.sr-pool{position:static}.sr-pool-list{max-height:32vh}.sr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sr-toolbar label,.sr-source label{min-width:100%}}
