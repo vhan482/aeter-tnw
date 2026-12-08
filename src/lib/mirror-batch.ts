@@ -1,6 +1,6 @@
 import {matchRosterIdentity,parseMirrorLeaderboardText,normalizeOcrName,type OcrCandidate,type RosterIdentity} from './mirror-ocr';
 export const MAX_MIRROR_PAGES=30,MAX_MIRROR_BYTES=75*1024*1024,MAX_MIRROR_ROWS=200;
-export type ReviewRow={key:string;pageId:number;name:string;memberId:string;rank:string;damageRaw:string;selected:boolean;warnings:string[];matchStatus:string;sourceReference?:string};
+export type ReviewRow={key:string;pageId:number;name:string;memberId:string;rank:string;damageRaw:string;selected:boolean;membershipReviewed?:boolean;warnings:string[];matchStatus:string;sourceReference?:string};
 export type SavedRow={memberId:string;rank:number|null;damageRaw?:string};
 // Conservative suggestions only; never assign an ID from edit distance.
 function nameSuggestions(name:string,roster:RosterIdentity[]){
