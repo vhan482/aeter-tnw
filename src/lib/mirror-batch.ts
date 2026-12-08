@@ -1,11 +1,25 @@
-import {matchRosterIdentity,parseMirrorLeaderboardText,type RosterIdentity} from './mirror-ocr';
+import {matchRosterIdentity,parseMirrorLeaderboardText,normalizeOcrName,type OcrCandidate,type RosterIdentity} from './mirror-ocr';
 export const MAX_MIRROR_PAGES=30,MAX_MIRROR_BYTES=75*1024*1024,MAX_MIRROR_ROWS=200;
 export type ReviewRow={key:string;pageId:number;name:string;memberId:string;rank:string;damageRaw:string;selected:boolean;warnings:string[];matchStatus:string;sourceReference?:string};
 export type SavedRow={memberId:string;rank:number|null;damageRaw?:string};
-export function proposedRows(pageId:number,text:string,roster:RosterIdentity[]):ReviewRow[]{
- return parseMirrorLeaderboardText(text).map((candidate,i)=>{
+// Conservative suggestions only; never assign an ID from edit distance.
+function nameSuggestions(name:string,roster:RosterIdentity[]){
+ const needle=normalizeOcrName(name);
+ if(needle.length<4||needle.length>128)return [];
+ const distance=(a:string,b:string)=>{
+   let prev=Array.from({length:b.length+1},(_,i)=>i);
+   for(let i=1;i<=a.length;i++){const row=[i];for(let j=1;j<=b.length;j++)row.push(Math.min(row[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1)));prev=row;}
+   return prev[b.length];
+ };
+ const clean=(s:string)=>normalizeOcrName(s).replace(/^[©®()\s]+/u,'');
+ const suggestions=roster.map(m=>({name:m.characterName,score:Math.min(...[m.characterName,...(m.aliases??[])].map(a=>distance(clean(needle),normalizeOcrName(a))))})).filter(m=>m.score<=(needle.length>=8?2:1)).sort((a,b)=>a.score-b.score).slice(0,3);
+ return suggestions.map(m=>m.name);
+}
+export function proposedRows(pageId:number,text:string,roster:RosterIdentity[],observations?:OcrCandidate[]):ReviewRow[]{
+ return (observations??parseMirrorLeaderboardText(text)).map((candidate,i)=>{
    const match=matchRosterIdentity(candidate.detectedName,roster);
-   return {key:pageId+':'+i,pageId,name:candidate.detectedName,memberId:match.memberId??'',rank:candidate.rank===null?'':String(candidate.rank),damageRaw:candidate.damageRaw,selected:false,warnings:candidate.warnings,matchStatus:match.status};
+   const suggestions=match.status==='UNMATCHED'?nameSuggestions(candidate.detectedName,roster):[];
+   return {key:pageId+':'+i,pageId,name:candidate.detectedName,memberId:match.memberId??'',rank:candidate.rank===null?'':String(candidate.rank),damageRaw:candidate.damageRaw,selected:false,warnings:[...candidate.warnings,...(suggestions.length?['Suggested roster names — verify: '+suggestions.join(', ')]:[])],matchStatus:match.status};
  });
 }
 export function validRank(value:string){return !value.trim()||(/^\d{1,3}$/.test(value.trim())&&Number(value)>=1&&Number(value)<=500);}
