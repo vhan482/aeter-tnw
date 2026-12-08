@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {memberMatchEntries} from './league/member-performance.js';
-import {summarizePerformance,peerText} from '../../../src/lib/member-performance.ts';
+import {summarizePerformance,peerText,contributionRatios} from '../../../src/lib/member-performance.ts';
 import type {ExportRow} from './league/workbook.js';
 const row=(player:string,field:ExportRow['field'],score:number|null,guild='Aeternum',job='Scholar'):ExportRow=>({player,field,guild,job,row:2,metrics:{'Player Damage':score,Kill:0}});
 test('Member history isolates guild, field and class; zero counts, unknown excluded, current whale exclusion affects peers only',()=>{
@@ -27,4 +27,12 @@ test('Contribution ranks use exact match guild and field, recorded class, ties a
  assert.equal(a.allRanks.Deaths.guild.rank,null);
  assert.equal(memberMatchEntries(rows,'C',whales)[0].nonWhaleRanks['Player Damage'].guild.rank,null);
  assert.equal(memberMatchEntries(rows,'E',whales)[0].allRanks['Player Damage'].guild.rank,null);
+});
+
+test('Derived ratios use all known guild field totals, no rival or opposite-field rows',()=>{
+ const a={...row('A','MAIN',100),metrics:{'Player Damage':100,Kill:2,Assist:4,Deaths:2,Endure:200}};
+ const rows=[a,row('B','MAIN',300),row('C','MAIN',null),row('A','SUB',900),row('R','MAIN',999,'Rival')];
+ const entry={...memberMatchEntries(rows,'A',new Set())[0],id:'1',matchId:'1',occurredAt:'2026-01-01T00:00:00Z',opponentGuild:'Rival',result:null};
+ const r=contributionRatios(entry);assert.equal(r.kda,'3.00');assert.equal(r.damagePerKill,'50.00');assert.equal(r.damageTakenPerDeath,'100.00');assert.deepEqual(r.damageShare,{value:'25.00',coverage:'2/3'});assert.equal(r.healingShare.value,null);
+ assert.equal(contributionRatios({...entry,player:{...a,metrics:{...a.metrics,Deaths:0}}}).kda,null);
 });
