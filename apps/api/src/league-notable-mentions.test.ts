@@ -23,3 +23,16 @@ test('Top five per class/field/guild honors whale selection, excludes unknown an
  const tied=notableMentions([row('B',10,1),row('A',10,2),row('C',9,3)],'Aeternum','MAIN','Scholar','Kill',tags,true);
  assert.deepEqual(tied.top.map(p=>[p.player,p.rank]),[['A',1],['B',1],['C',3]]);
 });
+
+test('All classes and combined rank distinct names by best recorded field without summing',()=>{
+ const rows=[row('A',100,1),row('A',90,1,{field:'SUB',job:'Creator'}),row('B',null,2),row('B',110,2,{field:'SUB',job:'Creator',anomalies:[{metric:'Player Damage',raw:-1,suggested:110,action:'recover'}]}),row('C',0,3),row('C',null,3,{field:'SUB'}),row('D',null,4),row('Whale',999,5,{job:'Creator'}),row('Whale',1000,5,{field:'SUB'}),row('Rival',9999,6,{guild:'Rival'}),row('Tie',50,7),row('Tie',50,7,{field:'SUB'})];
+ const marked=new Set([whaleKey(rows[7])]);
+ assert.deepEqual(notableClasses(rows,'Aeternum','ALL'),['Creator','Scholar']);
+ const all=notableMentions(rows,'Aeternum','ALL','','Player Damage',marked,false);
+ assert.deepEqual(all.top.map(p=>[p.player,p.value,p.job,p.field,p.estimated]),[['B',110,'Creator','SUB',true],['A',100,'Scholar','MAIN',false],['Tie',50,'Scholar','MAIN',false]]);
+ assert.equal(all.eligible,5);assert.equal(all.known,4);assert.equal(all.positive,3);
+ assert.deepEqual(notableMentions(rows,'Aeternum','ALL','Creator','Player Damage',marked,false).top.map(p=>[p.player,p.value]),[['B',110],['A',90]]);
+ assert.deepEqual(notableMentions(rows,'Aeternum','ALL','','Kill',marked,true).top.map(p=>p.player),['Whale','B','A','Tie']);
+ assert.deepEqual(notableMentions(rows,'Aeternum','SUB','','Kill',marked,false).top.map(p=>p.player),['B','A','Tie']);
+ assert.equal(notableMentions(rows,'Aeternum','MAIN','','Kill',marked,false).top[0].player,'A');
+});
