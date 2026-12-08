@@ -33,10 +33,12 @@ const createOfficer = z.object({
   username: USERNAME,
   displayName: z.string().trim().min(1).max(80),
   role: z.enum(['OFFICER', 'CLERK']),
-  temporaryPassword: PASSWORD
+  temporaryPassword: PASSWORD.optional()
 }).strict();
-const changePassword = z.object({ currentPassword: z.string().min(1), newPassword: PASSWORD }).strict();
-const resetPassword = z.object({ temporaryPassword: PASSWORD }).strict();
+const changePassword = z.object({ currentPassword: z.string().min(1).max(128), newPassword: PASSWORD }).strict();
+const resetPassword = z.object({ temporaryPassword: PASSWORD.optional() }).strict();
+// 24 random bytes = 192 bits; never persist or log plaintext.
+const generateTemporaryPassword = () => randomBytes(24).toString('base64url');
 const idParam = z.string().uuid();
 const invalidCredentials = { error: 'Invalid credentials' };
 
@@ -84,16 +86,13 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
     standardHeaders: 'draft-7', legacyHeaders: false,
     message: { error: 'Too many attempts; try again later' }
   });
+  const changeLimiter = rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:'draft-7',legacyHeaders:false,message:{error:'Too many password change attempts; try again later'}});
   // Uniform verification cost for unknown usernames, without exposing real account status.
   const dummyHash = hashPassword('nonexistent-account-dummy-password');
 
-  async function issueSession(id: string, res: Response) {
-    const token = randomBytes(32).toString('base64url');
-    await db.insert(officerSessions).values({
-      officerId: id, tokenHash: hashToken(token),
-      expiresAt: new Date(Date.now() + SESSION_MS)
-    });
-    res.cookie(COOKIE, token, cookieSettings(config));
+  function newSession(id:string) {
+    const token=randomBytes(32).toString('base64url');
+    return {token,values:{officerId:id,tokenHash:hashToken(token),expiresAt:new Date(Date.now()+SESSION_MS)}};
   }
 
   const authenticate = (req: Request, res: Response, next: NextFunction) => {
@@ -150,9 +149,17 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
       res.status(401).json(invalidCredentials);
       return;
     }
-    await issueSession(account.id, res);
-    await db.insert(officerAudit).values({ actorId: account.id, targetId: account.id, action: 'LOGIN' });
-    res.json({ officer: publicOfficer(account as Officer) });
+    const session=newSession(account.id);
+    const current=await db.transaction(async tx=>{
+      const [locked]=await tx.select().from(officerAccounts).where(eq(officerAccounts.id,account.id)).for('update');
+      if(!locked?.active||locked.passwordHash!==account.passwordHash)return null;
+      await tx.insert(officerSessions).values(session.values);
+      await tx.insert(officerAudit).values({actorId:account.id,targetId:account.id,action:'LOGIN'});
+      return locked;
+    });
+    if(!current){res.status(401).json(invalidCredentials);return;}
+    res.cookie(COOKIE,session.token,cookieSettings(config));
+    res.json({officer:publicOfficer(current as Officer)});
   }));
 
   app.get('/api/auth/me', authenticate, (_req, res) =>
@@ -165,7 +172,7 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
     res.status(204).end();
   }));
 
-  app.post('/api/auth/change-password', csrf, authenticate, handler(async (req, res) => {
+  app.post('/api/auth/change-password', csrf, authenticate, changeLimiter, handler(async (req, res) => {
     const parsed = changePassword.safeParse(req.body);
     if (!parsed.success || parsed.data.currentPassword === parsed.data.newPassword) {
       res.status(400).json({ error: 'Invalid password change' });
@@ -177,14 +184,22 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
       res.status(401).json({ error: 'Current password incorrect' }); return;
     }
     const newHash = await hashPassword(parsed.data.newPassword);
-    await db.transaction(async tx => {
-      await tx.update(officerAccounts).set({ passwordHash: newHash,
-        mustChangePassword: false, updatedAt: new Date() }).where(eq(officerAccounts.id, officer.id));
-      await tx.delete(officerSessions).where(eq(officerSessions.officerId, officer.id));
-      await tx.insert(officerAudit).values({ actorId: officer.id, targetId: officer.id, action: 'PASSWORD_CHANGED' });
+    const token=readToken(req);
+    const session=newSession(officer.id);
+    const updated=await db.transaction(async tx=>{
+      const [locked]=await tx.select().from(officerAccounts).where(eq(officerAccounts.id,officer.id)).for('update');
+      if(!locked?.active||locked.passwordHash!==found[0].passwordHash||!token)return null;
+      const [valid]=await tx.select({id:officerSessions.id}).from(officerSessions).where(and(eq(officerSessions.officerId,officer.id),eq(officerSessions.tokenHash,hashToken(token)),gt(officerSessions.expiresAt,new Date()))).limit(1);
+      if(!valid)return null;
+      const [changed]=await tx.update(officerAccounts).set({passwordHash:newHash,mustChangePassword:false,updatedAt:new Date()}).where(eq(officerAccounts.id,officer.id)).returning();
+      await tx.delete(officerSessions).where(eq(officerSessions.officerId,officer.id));
+      await tx.insert(officerSessions).values(session.values);
+      await tx.insert(officerAudit).values({actorId:officer.id,targetId:officer.id,action:'PASSWORD_CHANGED'});
+      return changed;
     });
-    await issueSession(officer.id, res);
-    res.json({ officer: { ...publicOfficer(officer), mustChangePassword: false } });
+    if(!updated){res.status(401).json({error:'Credentials or session changed. Sign in again.'});return;}
+    res.cookie(COOKIE,session.token,cookieSettings(config));
+    res.json({officer:publicOfficer(updated as Officer)});
   }));
 
   app.get('/api/officers', authenticate, ready, leaderOnly, handler(async (_req, res) => {
@@ -199,17 +214,18 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
   app.post('/api/officers', csrf, authenticate, ready, leaderOnly, handler(async (req, res) => {
     const parsed = createOfficer.safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: 'Invalid officer details' }); return; }
-    const hash = await hashPassword(parsed.data.temporaryPassword);
-    const created = await db.insert(officerAccounts).values({
-      username: parsed.data.username, displayName: parsed.data.displayName,
-      passwordHash: hash, role: parsed.data.role, mustChangePassword: true
-    }).onConflictDoNothing({ target: officerAccounts.username })
-      .returning({ id: officerAccounts.id });
-    if (!created.length) { res.status(409).json({ error: 'Username already exists' }); return; }
-    await db.insert(officerAudit).values({
-      actorId: officerFrom(res).id, targetId: created[0].id, action: 'OFFICER_CREATED'
+    const temporaryPassword=parsed.data.temporaryPassword??generateTemporaryPassword();
+    const hash=await hashPassword(temporaryPassword);
+    const created=await db.transaction(async tx=>{
+      const rows=await tx.insert(officerAccounts).values({
+        username:parsed.data.username,displayName:parsed.data.displayName,
+        passwordHash:hash,role:parsed.data.role,mustChangePassword:true
+      }).onConflictDoNothing({target:officerAccounts.username}).returning({id:officerAccounts.id});
+      if(rows.length)await tx.insert(officerAudit).values({actorId:officerFrom(res).id,targetId:rows[0].id,action:'OFFICER_CREATED'});
+      return rows;
     });
-    res.status(201).json({ id: created[0].id });
+    if(!created.length){res.status(409).json({error:'Username already exists'});return;}
+    res.status(201).json({id:created[0].id,...(parsed.data.temporaryPassword===undefined?{temporaryPassword,username:parsed.data.username}:{})});
   }));
 
   app.post('/api/officers/:id/reset-password', csrf, authenticate, ready, leaderOnly, handler(async (req, res) => {
@@ -217,12 +233,13 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
     const parsed = resetPassword.safeParse(req.body);
     if (!id.success || !parsed.success) { res.status(400).json({ error: 'Invalid request' }); return; }
     if (id.data === officerFrom(res).id) { res.status(409).json({ error: 'Cannot reset own account here' }); return; }
-    const newHash = await hashPassword(parsed.data.temporaryPassword);
+    const temporaryPassword=parsed.data.temporaryPassword??generateTemporaryPassword();
+    const newHash = await hashPassword(temporaryPassword);
     const updated = await db.transaction(async tx => {
       const rows = await tx.update(officerAccounts).set({ passwordHash: newHash,
         mustChangePassword: true, updatedAt: new Date() })
         .where(and(eq(officerAccounts.id, id.data), eq(officerAccounts.active, true)))
-        .returning({ id: officerAccounts.id });
+        .returning({ id: officerAccounts.id, username:officerAccounts.username });
       if (rows.length) {
         await tx.delete(officerSessions).where(eq(officerSessions.officerId, id.data));
         await tx.insert(officerAudit).values({ actorId: officerFrom(res).id,
@@ -231,6 +248,7 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
       return rows;
     });
     if (!updated.length) { res.status(404).json({ error: 'Officer not found' }); return; }
+    if(parsed.data.temporaryPassword===undefined){res.json({username:updated[0].username,temporaryPassword});return;}
     res.status(204).end();
   }));
 
