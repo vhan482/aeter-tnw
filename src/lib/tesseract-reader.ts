@@ -1,3 +1,5 @@
+import {detectLeaderboardRows,type Region} from './mirror-geometry';
+import type {OcrCandidate} from './mirror-ocr';
 /**
  * Mirror World OCR uses ONLY same-origin, build-copied Tesseract worker,
  * WASM and English traineddata. No external recognition service/CDN.
@@ -12,6 +14,7 @@ export type OcrReadResult = {
   confidence: number | null;
   width: number;
   height: number;
+  candidates?: OcrCandidate[];
 };
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -36,7 +39,7 @@ export function verifyMirrorScreenshot(file: File): void {
   }
 }
 
-async function prepareImage(file: File, enhanceContrast: boolean):
+async function prepareImage(file: File):
   Promise<{canvas: HTMLCanvasElement; width: number; height: number}> {
   verifyMirrorScreenshot(file);
   let image: ImageBitmap;
@@ -57,7 +60,6 @@ async function prepareImage(file: File, enhanceContrast: boolean):
     canvas.height = Math.max(1, Math.round(height * scale));
     const ctx = canvas.getContext('2d', {willReadFrequently: false});
     if (!ctx) throw new Error('Could not initialize local image processing');
-    if (enhanceContrast) ctx.filter = 'grayscale(1) contrast(1.55)';
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     return {canvas, width, height};
   } finally {
@@ -72,9 +74,10 @@ async function prepareImage(file: File, enhanceContrast: boolean):
 export async function readMirrorScreenshotWithTesseract(
   file: File, options: ReadOptions = {}
 ): Promise<OcrReadResult> {
-  const {canvas, width, height} = await prepareImage(file, options.enhanceContrast ?? true);
+  const {canvas, width, height} = await prepareImage(file);
   // No static import; Vite builds a separate on-demand chunk.
-  const { createWorker } = await import('tesseract.js');
+  const { createWorker, PSM } = await import('tesseract.js');
+  let completed=0,total=1;
 
   let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
   try {
@@ -86,10 +89,54 @@ export async function readMirrorScreenshotWithTesseract(
     gzip: true,
     logger: entry => {
       if (entry.status === 'recognizing text' && typeof entry.progress === 'number') {
-        options.onProgress?.(Math.round(Math.max(0, Math.min(1, entry.progress)) * 100));
+        options.onProgress?.(Math.round((completed+Math.max(0, Math.min(1, entry.progress)))*100/total));
       }
     }
     });
+    const ctx=canvas.getContext('2d')!;
+    const regions=detectLeaderboardRows(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+    if(regions.length){
+      const reads=regions.map(()=>({rank:'',name:'',damage:''}));
+      const scores:number[]=[];
+      total=regions.length*3;
+      const crop=document.createElement('canvas');
+      try{
+        for(const field of ['rank','name','damage'] as const){
+          await worker.setParameters({tessedit_pageseg_mode:PSM.SINGLE_LINE,tessedit_char_whitelist:field==='rank'?'0123456789':field==='damage'?'0123456789.,KkMmBbTt':''});
+          for(let i=0;i<regions.length;i++){
+            const r:Region=regions[i][field];crop.width=r.width+16;crop.height=r.height+16;
+            const c=crop.getContext('2d')!;c.fillStyle='#ffffff';c.fillRect(0,0,crop.width,crop.height);
+            c.drawImage(canvas,r.left,r.top,r.width,r.height,8,8,r.width,r.height);
+            if(options.enhanceContrast??true){
+              // Remove pale decorative badge outlines and isolate colored text.
+              const data=c.getImageData(0,0,crop.width,crop.height);
+              for(let j=0;j<data.data.length;j+=4){
+                const R=data.data[j],G=data.data[j+1],B=data.data[j+2];
+                const dark=Math.min(R,G,B)<185&&Math.max(R,G,B)-Math.min(R,G,B)>25;
+                const v=dark?0:255;data.data[j]=v;data.data[j+1]=v;data.data[j+2]=v;
+              }
+              c.putImageData(data,0,0);
+            }
+            const {data}=await worker.recognize(crop);
+            reads[i][field]=data.text.trim().replace(/\s+/g,' ');
+            if(Number.isFinite(data.confidence))scores.push(data.confidence);
+            completed++;options.onProgress?.(Math.round(completed*100/total));
+          }
+        }
+      }finally{crop.width=0;crop.height=0;}
+      const candidates=reads.map(({rank:rawRank,name,damage}):OcrCandidate=>{
+        const rank=/^\d{1,3}$/.test(rawRank)&&Number(rawRank)>=1&&Number(rawRank)<=500?Number(rawRank):null;
+        const warnings:string[]=[];
+        if(rank===null)warnings.push('Rank unreadable — review source');
+        if(!name)warnings.push('Name unreadable — choose member from source');
+        if(!damage)warnings.push('Damage unreadable — enter displayed value');
+        return {rank,detectedName:name,damageRaw:damage,sourceLine:[rawRank,name,damage].join(' '),warnings};
+      });
+      return {text:candidates.map(r=>r.sourceLine).join('\n'),candidates,confidence:scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null,width,height};
+    }
+    if(options.enhanceContrast??true){
+      ctx.filter='grayscale(1) contrast(1.55)';ctx.drawImage(canvas,0,0);ctx.filter='none';
+    }
     const {data} = await worker.recognize(canvas);
     return {text:data.text.slice(0,20000),confidence:Number.isFinite(data.confidence)
       ? Math.round(data.confidence) : null,width,height};

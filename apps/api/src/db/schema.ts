@@ -241,7 +241,10 @@ export const mirrorWorldSessions = pgTable('mirror_world_sessions', {
   durationSeconds: integer('duration_seconds').notNull().default(600),
   rotation: varchar('rotation', { length: 80 }),
   createdBy: uuid('created_by').references(() => officerAccounts.id, { onDelete: 'set null' }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+  archivedBy: uuid('archived_by').references(() => officerAccounts.id, { onDelete: 'set null' }),
+  archiveReason: text('archive_reason')
 }, table => [index('mirror_world_session_date_idx').on(table.startsAt)]);
 
 export const mirrorWorldResults = pgTable('mirror_world_results', {

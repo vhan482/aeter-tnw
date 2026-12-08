@@ -233,3 +233,11 @@ Extend existing local screenshot review as Screenshot Extraction Studio; selecte
 ## December 8 — progression and contextual ratios in the same review batch
 
 Add same-boss CP/DPS/GR and guild rank charts (gaps for unknown values, rank #1 at top), PvP metric/field rank trend, current assigned role initial contribution focus, KDA/damage-per-kill/damage-taken-per-death plus player/healing/building/revive shares of all known same-guild same-field totals with coverage. Exact decimal BigInt calculations, zero denominators null, no kill participation assumption, no composite score. New authenticated historical repair/profile integration fixture and spreadsheet tests. GL-INT-03 historical PvP GR linkage and GL-INT-06 configurable evaluation rules still pending; OCR region calibration requires genuine sample images. No migration in this batch, previous 0012/0013 must be applied if not deployed.
+
+## December 8 — intake reliability and safe session removal
+
+- [x] MW-IMP: flexible spreadsheet import and bounded XLSX fallback implemented in PR #46; CI/browser acceptance pending.
+- [x] MW-OCR: first structured geometry/partial row and reconciliation increment implemented; equivalent local geometry test 135/135 rows, browser text/identity accuracy and latency pending.
+- [x] MW-ADMIN: leader-only session archive and 0014 migration implemented; CI and live acceptance pending.
+- [ ] MW-ADMIN: leader archive history/restore interface and module-specific safe removal for Guild League and Guild Dossier.
+- [ ] Roster organization / team or party planning for officers: design around canonical member UUIDs, role/class, search/filter, assignment and conflict checks; separate approved follow-up, no schema or UI change yet.
