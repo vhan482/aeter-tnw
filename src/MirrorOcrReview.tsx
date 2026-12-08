@@ -1,9 +1,10 @@
 import {useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
-import {type RosterIdentity,readScreenshotWithNativeOcr} from './lib/mirror-ocr';
+import {type RosterIdentity,readScreenshotWithNativeOcr,matchRosterIdentity} from './lib/mirror-ocr';
 import {proposedRows,rowIssues,MAX_MIRROR_PAGES,MAX_MIRROR_BYTES,MAX_MIRROR_ROWS,type ReviewRow,type SavedRow} from './lib/mirror-batch';
 import {uploadMirrorEvidence} from './lib/mirror-evidence';
+import {readMirrorSheet,downloadMirrorSheet,type MirrorSheetRow} from './lib/mirror-sheet';
 import {readMirrorScreenshotWithTesseract,verifyMirrorScreenshot} from './lib/tesseract-reader';
-type Source={id:number;file:File|null;hash:string;source:string;text:string;rows:ReviewRow[];status:string};
+type Source={id:number;file:File|null;hash:string;source:string;text:string;rows:ReviewRow[];status:string;sheet?:boolean};
 type Props={sessionId:string;existing:SavedRow[];onExpired:()=>void;onSaved:()=>Promise<void>|void;onBusyChange?:(busy:boolean)=>void};
 const base='/api/management/mirror-world';
 const msg=(e:unknown)=>e instanceof Error?e.message:'Unable to process screenshot';
@@ -59,6 +60,35 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
      if(rejected.length)setError(rejected.slice(0,5).join(' · ')+(rejected.length>5?' · More files rejected':''));
    });
  }
+ async function addSheet(file:File){
+   await run(async()=>{
+     if(!rosterReady)throw Error('Load member index first');
+     if(sources.length>=MAX_MIRROR_PAGES)throw Error('Batch source limit reached');
+     const hash=await fingerprint(file);
+     if(sources.some(p=>p.hash===hash))throw Error('Exact duplicate source already loaded');
+     const imported=await readMirrorSheet(file,sessionId),id=nextId.current++;
+     const candidates=imported.map((r,i):ReviewRow=>{
+       const match=matchRosterIdentity(r.player,roster);
+       const reference=r.sourceReference+' [via '+cleanReference(file.name)+' row '+(i+2)+']';
+       if(reference.length>255)throw Error('Source reference too long in row '+(i+2)+'; shorten the source reference or file name');
+       return {key:id+':'+i,pageId:id,name:r.player,memberId:match.memberId??'',rank:r.rank,damageRaw:r.damageRaw,selected:false,warnings:['Verify against original source; spreadsheet is not screenshot evidence'],matchStatus:match.status,sourceReference:reference};
+     });
+     if(!alive.current)return;
+     setSources(old=>[...old,{id,file:null,hash,source:cleanReference(file.name),text:'',rows:candidates,status:candidates.length+' spreadsheet candidates',sheet:true}]);setActiveId(id);setAck(false);setNotice('Imported '+candidates.length+' candidates. Review every selected value before saving.');
+   });
+ }
+ async function exportSheet(format:'csv'|'xlsx'){
+   if(!canSave)return;
+   await run(async()=>{
+     const data:MirrorSheetRow[]=approved.map(r=>{
+       const p=sources.find(s=>s.id===r.pageId),m=roster.find(m=>m.id===r.memberId);
+       const sourceReference=cleanReference(r.sourceReference??p?.file?.name??p?.source??'');
+       if(!m||sourceReference.length<3)throw Error('Resolve member and source references before exporting');
+       return {sessionId,player:m.characterName,rank:r.rank.trim(),damageRaw:r.damageRaw.trim(),sourceReference};
+     });
+     await downloadMirrorSheet(data,sessionId,format);setNotice('Exported '+data.length+' reviewed candidates. No server records were created.');
+   });
+ }
  function addText(){
    if(busy||sources.length>=MAX_MIRROR_PAGES)return;
    const id=nextId.current++;setSources(old=>[...old,{id,file:null,hash:'',source:'',text:'',rows:[],status:'Manual source'}]);setActiveId(id);setAck(false);
@@ -103,7 +133,7 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
      if(!alive.current)return;
      const body={reviewed:true,rows:approved.map(r=>{
        const p=pages.find(s=>s.id===r.pageId)!;const evidence=uploaded.current.get(p.id);
-       return {memberId:r.memberId,rank:r.rank.trim()?Number(r.rank):null,damageRaw:r.damageRaw.trim(),sourceReference:cleanReference(evidence?.originalName??p.source),evidenceUploadId:evidence?.id??null,reviewed:true};
+       return {memberId:r.memberId,rank:r.rank.trim()?Number(r.rank):null,damageRaw:r.damageRaw.trim(),sourceReference:cleanReference(r.sourceReference??evidence?.originalName??p.source),evidenceUploadId:evidence?.id??null,reviewed:true};
      })};
      setProgress('Saving reviewed rows atomically…');
      const res=await fetch(base+'/sessions/'+sessionId+'/results/batch',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -117,11 +147,12 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
  }
  const unread=sources.filter(p=>p.file&&!p.rows.length&&!p.text.trim());
  return <section className="roster-card mirror-ocr">
-   <header className="mirror-ocr-header"><div><h2>Screenshot batch import</h2><p className="roster-note">Add all pages for this session, extract locally, reconcile overlaps and approve a single reviewed leaderboard. English OCR is a proposal, not verification.</p></div><span className="mirror-ocr-label">HUMAN REVIEW REQUIRED</span></header>
+   <header className="mirror-ocr-header"><div><h2>Screenshot Extraction Studio</h2><p className="roster-note">Add all pages for this session, extract locally, reconcile overlaps and approve a single reviewed leaderboard. English OCR is a proposal, not verification.</p></div><span className="mirror-ocr-label">HUMAN REVIEW REQUIRED</span></header>
    {error&&<p role="alert" className="phase-error">{error}</p>}{notice&&<p role="status" className="phase-success">{notice}</p>}
    {!rosterReady&&<button type="button" disabled={busy} onClick={()=>setRosterReload(v=>v+1)}>Reload member index</button>}
    <div className="mirror-batch-controls"><label className="roster-field">Add leaderboard screenshots (PNG/JPEG/WebP, 5 MB each)<input type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>{const list=Array.from(e.target.files??[]);e.target.value='';if(list.length)void addFiles(list);}}/></label>
      <div className="mirror-actions"><button type="button" disabled={busy||sources.length>=MAX_MIRROR_PAGES} onClick={addText}>Add manual source</button><button type="button" className="roster-primary" disabled={busy||!rosterReady||!unread.length} onClick={()=>void recognize(unread)}>Read all unread screenshots ({unread.length})</button></div>
+     <details><summary>Import reviewed CSV / XLSX</summary><p className="roster-note">Use the exported Mirror World template for this session. Spreadsheet rows remain unselected candidates; original screenshots are not attached automatically.</p><label className="roster-field">Choose a spreadsheet (2 MiB max)<input type="file" accept=".csv,.xlsx" disabled={busy||!rosterReady} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void addSheet(f);}}/></label><button type="button" disabled={busy} onClick={()=>void run(()=>downloadMirrorSheet([],sessionId,'xlsx'))}>Download XLSX template</button></details>
      <label className="roster-check"><input type="checkbox" disabled={busy} checked={enhance} onChange={e=>setEnhance(e.target.checked)}/>Enhance contrast</label>
      <p className="roster-note">{sources.length}/{MAX_MIRROR_PAGES} sources · {(sources.reduce((s,p)=>s+(p.file?.size??0),0)/1024/1024).toFixed(1)} / 75 MiB · OCR runs sequentially in this browser. Only approved sources are uploaded.</p>
      {busy&&<p role="status" aria-live="polite">{progress||'Processing…'}</p>}
@@ -129,19 +160,19 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
    {!!sources.length&&<div className="mirror-batch-source-list">{sources.map(p=><div key={p.id} className="mirror-batch-source"><button type="button" aria-pressed={activeId===p.id} onClick={()=>setActiveId(p.id)}><strong>Page {p.id} · {title(p)}</strong><small>{p.status} · {p.rows.filter(r=>r.selected).length} selected</small></button><button type="button" disabled={busy} aria-label={'Remove page '+p.id} onClick={()=>remove(p.id)}>Remove</button></div>)}</div>}
    {active&&<div className="mirror-ocr-layout">
      <div className="mirror-ocr-input"><h3>Page {active.id} · source</h3>{url&&<a href={url} target="_blank" rel="noopener noreferrer"><img className="mirror-ocr-preview" src={url} alt={'Leaderboard source page '+active.id}/></a>}
-       {active.file?<><button type="button" disabled={busy||!rosterReady||!!active.rows.length} onClick={()=>void recognize([active])}>Read this screenshot</button><button type="button" disabled={busy||!rosterReady||!!active.rows.length} onClick={()=>void recognize([active],true)}>Try native OCR</button></>:<label>Source reference<input maxLength={255} disabled={busy} value={active.source} onChange={e=>patch(active.id,{source:e.target.value})} placeholder="Original screenshot filename"/></label>}
+       {active.sheet?<p className="roster-note">Spreadsheet source: {active.source}. Original source references appear beside each row. Verify against the original screenshots.</p>:active.file?<><button type="button" disabled={busy||!rosterReady||!!active.rows.length} onClick={()=>void recognize([active])}>Read this screenshot</button><button type="button" disabled={busy||!rosterReady||!!active.rows.length} onClick={()=>void recognize([active],true)}>Try native OCR</button></>:<label>Source reference<input maxLength={255} disabled={busy} value={active.source} onChange={e=>patch(active.id,{source:e.target.value})} placeholder="Original screenshot filename"/></label>}
        <p className="roster-note">Click the source image for a larger view. Match ranks, names and displayed units exactly.</p>
      </div>
-     <div className="mirror-ocr-input"><label>Detected / pasted text<textarea rows={8} maxLength={20000} disabled={busy} value={active.text} onChange={e=>patch(active.id,{text:e.target.value})} placeholder={'1 ExamplePlayer 18.8B\n2 AnotherPlayer 14.3B'}/></label>
+     {!active.sheet&&<div className="mirror-ocr-input"><label>Detected / pasted text<textarea rows={8} maxLength={20000} disabled={busy} value={active.text} onChange={e=>patch(active.id,{text:e.target.value})} placeholder={'1 ExamplePlayer 18.8B\n2 AnotherPlayer 14.3B'}/></label>
        <button type="button" disabled={busy||!rosterReady||!active.text.trim()} onClick={()=>parse(active)}>Parse / replace this page's candidates</button><button type="button" disabled={busy||!rosterReady||active.rows.length>=MAX_MIRROR_ROWS} onClick={()=>addManual(active)}>Add manual row</button><button type="button" disabled={busy||!active.rows.length} onClick={()=>patch(active.id,{rows:[],status:'Candidates cleared'})}>Clear this page's candidates</button>
-     </div>
+     </div>}
    </div>}
    {!!rows.length&&<form className="mirror-ocr-review" onSubmit={e=>void commit(e)}>
      <h3>Consolidated leaderboard review</h3><p className="roster-note">{rows.length} candidates · {approved.length} selected · {existing.length} already saved. Repeated ranks or member identities across pages are highlighted; choose one source for each reviewed result. Missing ranks stay unknown.</p>
      <div className="mirror-actions"><button type="button" disabled={busy} onClick={selectClean}>Select nonconflicting candidates</button><button type="button" disabled={busy} onClick={()=>{setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:false}))})));setAck(false);}}>Clear selection</button><label>Source page <select value={sourceFilter} disabled={busy} onChange={e=>{setSourceFilter(e.target.value);setPage(0);}}><option value="all">All pages</option>{sources.map(p=><option key={p.id} value={p.id}>Page {p.id}</option>)}</select></label></div>
      <div className="mirror-ocr-scroll"><table><thead><tr><th>Include</th><th>Source</th><th>Read name</th><th>Match member</th><th>Rank</th><th>Displayed damage</th><th>Review flags</th></tr></thead><tbody>
        {visible.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE).map(r=><tr key={r.key} className={flags.get(r.key)?.length?'mirror-overlap-row':''}>
-         <td><input type="checkbox" aria-label={'Include '+r.key} disabled={busy} checked={r.selected} onChange={e=>patchRow(r.key,{selected:e.target.checked})}/></td><td><button type="button" onClick={()=>setActiveId(r.pageId)}>Page {r.pageId}</button></td>
+         <td><input type="checkbox" aria-label={'Include '+r.key} disabled={busy} checked={r.selected} onChange={e=>patchRow(r.key,{selected:e.target.checked})}/></td><td><button type="button" onClick={()=>setActiveId(r.pageId)}>Page {r.pageId}</button>{r.sourceReference&&<small>{r.sourceReference}</small>}</td>
          <td>{r.name}<small>{r.matchStatus}</small></td>
          <td><select aria-label={'Member '+r.key} disabled={busy} value={r.memberId} onChange={e=>patchRow(r.key,{memberId:e.target.value})}><option value="">Select verified member</option>{roster.map(m=><option key={m.id} value={m.id}>{m.characterName}{m.memberStatus==='LEFT'?' (Left)':''}</option>)}</select></td>
          <td><input aria-label={'Rank '+r.key} type="number" min={1} max={500} disabled={busy} value={r.rank} onChange={e=>patchRow(r.key,{rank:e.target.value})}/></td>
@@ -152,7 +183,8 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
      <div className="mirror-actions"><button type="button" disabled={busy||current===0} onClick={()=>setPage(current-1)}>Previous</button><span>{visible.length?current*PAGE_SIZE+1:0}–{Math.min((current+1)*PAGE_SIZE,visible.length)} of {visible.length}</span><button type="button" disabled={busy||(current+1)*PAGE_SIZE>=visible.length} onClick={()=>setPage(current+1)}>Next</button></div>
      {!!issues.length&&<p role="alert" className="phase-error">{issues.length} selected row(s) have unresolved identity, rank, damage or source conflicts. Correct or deselect them.</p>}
      {approved.length>MAX_MIRROR_ROWS&&<p className="phase-error">Select at most {MAX_MIRROR_ROWS} rows per save.</p>}
-     <label className="mirror-review"><input type="checkbox" checked={ack} disabled={busy} onChange={e=>setAck(e.target.checked)}/>I reviewed all selected rows against their source screenshots, confirmed this session and resolved overlaps.</label>
+     <label className="mirror-review"><input type="checkbox" checked={ack} disabled={busy} onChange={e=>setAck(e.target.checked)}/>I reviewed all selected rows against their original source screenshots, confirmed this session and resolved overlaps.</label>
+     <div className="mirror-actions"><button type="button" disabled={!canSave} onClick={()=>void exportSheet('csv')}>Export reviewed CSV</button><button type="button" disabled={!canSave} onClick={()=>void exportSheet('xlsx')}>Export reviewed XLSX</button></div>
      <button className="roster-primary" type="submit" disabled={!canSave}>{busy?'Processing…':'Save '+approved.length+' reviewed results'}</button>
      <p className="roster-note">Saved results are atomic; uploads are separate private evidence records (7-day retention). If an upload or save fails, keep this screen open and retry; successfully uploaded sources are reused.</p>
    </form>}

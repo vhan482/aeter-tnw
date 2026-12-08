@@ -1,6 +1,6 @@
 import {matchRosterIdentity,parseMirrorLeaderboardText,type RosterIdentity} from './mirror-ocr';
 export const MAX_MIRROR_PAGES=30,MAX_MIRROR_BYTES=75*1024*1024,MAX_MIRROR_ROWS=200;
-export type ReviewRow={key:string;pageId:number;name:string;memberId:string;rank:string;damageRaw:string;selected:boolean;warnings:string[];matchStatus:string};
+export type ReviewRow={key:string;pageId:number;name:string;memberId:string;rank:string;damageRaw:string;selected:boolean;warnings:string[];matchStatus:string;sourceReference?:string};
 export type SavedRow={memberId:string;rank:number|null};
 export function proposedRows(pageId:number,text:string,roster:RosterIdentity[]):ReviewRow[]{
  return parseMirrorLeaderboardText(text).map((candidate,i)=>{
