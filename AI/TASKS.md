@@ -241,3 +241,7 @@ Add same-boss CP/DPS/GR and guild rank charts (gaps for unknown values, rank #1 
 - [x] MW-ADMIN: leader-only session archive and 0014 migration implemented; CI and live acceptance pending.
 - [ ] MW-ADMIN: leader archive history/restore interface and module-specific safe removal for Guild League and Guild Dossier.
 - [ ] Roster organization / team or party planning for officers: design around canonical member UUIDs, role/class, search/filter, assignment and conflict checks; separate approved follow-up, no schema or UI change yet.
+
+## December 8 — membership lifecycle and encounter review
+
+MEM-01/02: dated member lifecycle, current/former filters, current roster CSV, Mirror World membership review and write validation implemented; CI/live acceptance pending. MEM-04: Dossier discrepancy review opens registry profile, no automatic departure. MEM-03: broader Guild League current-only reports remain pending. MEM-05: same-day and retroactive history correction remains pending. ORG-01: roster planner next, using canonical current membership.
