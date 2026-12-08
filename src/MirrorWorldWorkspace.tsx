@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import './mirror-world.css';
+import {membershipLabel,type MembershipIdentity} from './lib/member-membership';
 import { uploadMirrorEvidence } from './lib/mirror-evidence';
 import { MirrorOcrReview } from './MirrorOcrReview';
 import { MirrorBossInsights } from './MirrorBossInsights';
@@ -12,7 +13,7 @@ type Context={officer:Officer;onExpired:()=>void};
 type Boss={id:string;name:string;race:string|null;size:string|null;element:string|null;elementLevel:number|null;version:number};
 type BossPreset={key:string;name:string;element:string;race:string;size:string;monsterLevel:number;bossId:string|null;status:'new'|'ready'|'incomplete'|'conflict'|'ambiguous';missing:string[];conflicts:string[]};
 type Session={id:string;bossId:string;bossName:string;startsAt:string;durationSeconds:number;rotation:string|null};
-type Member={id:string;characterName:string};
+type Member=MembershipIdentity;
 type Result={
   id:string;memberId:string;characterName:string;rank:number|null;damageRaw:string;
   damageEstimate:string;approximate:boolean;averageDpsEstimate:string;
@@ -155,11 +156,21 @@ export function MirrorWorldView({officer,onExpired}:Context){
     if(!form.reviewed)throw new Error('You must personally review the source before saving');
     if(!form.memberId)throw new Error('Match the result to an actual member');
     if(editing&&screenshot)throw new Error('For an audited correction, retain the linked screenshot and update the reference');
+    let membershipReviewed=false;
+    if(!editing||editing.memberId!==form.memberId){
+      const index=await api<{members:MembershipIdentity[]}>(root+'/roster-index?sessionId='+encodeURIComponent(selected),{},onExpired);
+      const member=index.members.find(m=>m.id===form.memberId);
+      if(!member||member.membershipEligibility==='excluded'||!member.membershipEligibility)throw Error('This member is not eligible for the selected encounter; refresh the registry.');
+      if(member.membershipEligibility==='review'){
+        if(!window.confirm('Historical membership is uncertain. Confirm that '+member.characterName+' was a member at this encounter based on your source?'))return;
+        membershipReviewed=true;
+      }
+    }
     const image=screenshot?await uploadMirrorEvidence(screenshot,onExpired):null;
     const body={
       memberId:form.memberId,rank:form.rank.trim()?Number(form.rank):null,
       damageRaw:form.damageRaw,sourceReference:(image?.originalName||form.sourceReference).trim(),
-      evidenceUploadId:image?.id??editing?.evidenceUploadId??null,reviewed:true
+      evidenceUploadId:image?.id??editing?.evidenceUploadId??null,reviewed:true,...(membershipReviewed?{membershipReviewed:true}:{})
     };
     if(editing){
       await api(root+'/sessions/'+selected+'/results/'+editing.id,{
@@ -261,7 +272,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
           <button className="roster-primary" disabled={busy||importBusy||!bossId}>Create session</button>
         </form>
       </section>
-{detail?.session.id===selected&&<MirrorOcrReview key={selected} sessionId={detail.session.id} existing={detail.results}
+{detail?.session.id===selected&&<MirrorOcrReview key={selected} sessionId={detail.session.id} role={officer.role} existing={detail.results}
       onExpired={onExpired} onBusyChange={setImportBusy} onSaved={()=>refreshDetail(detail.session.id)} />}
     </>}
     {detail?.session.id===selected&&<div className="roster-row-actions"><button type="button" disabled={busy||importBusy} aria-expanded={manualOpen} onClick={()=>{if(manualOpen&&!window.confirm('Discard unsaved manual result entry?'))return;resetResult();setManualOpen(v=>!v);}}>{manualOpen?'Close manual entry':'Enter a result manually'}</button></div>}
@@ -272,7 +283,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
           <label>Member<select required value={form.memberId}
             onChange={e=>setForm({...form,memberId:e.target.value})}>
             <option value="">Match a guild member</option>
-            {members.map(m=><option key={m.id} value={m.id}>{m.characterName}</option>)}
+            {members.map(m=><option key={m.id} value={m.id}>{m.characterName} ({membershipLabel(m.memberStatus)})</option>)}
           </select></label>
           <label>Visible rank (optional)<input type="number" min={1} max={500}
             value={form.rank} onChange={e=>setForm({...form,rank:e.target.value})}/>
