@@ -1,3 +1,4 @@
+import {formerMember} from './membership.js';
 import type {MemberExportRow} from './workbook.js';
 type Profile={id:string;characterName:string;memberStatus:string};
 type Alias={memberId:string;alias:string};
@@ -19,7 +20,7 @@ export function planRegistrySync(rows:MemberExportRow[],profiles:Profile[],alias
     if(candidates.size===1){
       const id=[...candidates][0],p=byId.get(id);
       if(!p||p.characterName.trim().normalize('NFC')!==row.player)return review('Existing alias or case variant; reconcile the registry name manually');
-      return {row,state:'matched',memberId:id,reason:p.memberStatus==='LEFT'?'Previously marked left; verify membership status manually':null};
+      return {row,state:'matched',memberId:id,reason:formerMember(p.memberStatus)?'Former member; verify membership status manually':null};
     }
     if((row.job?.length??0)>80||(row.position?.length??0)>80)return review('Class or guild position exceeds registry limits');
     return {row,state:'new',memberId:null,reason:null};
