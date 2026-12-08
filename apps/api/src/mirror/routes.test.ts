@@ -8,7 +8,7 @@ import { loadConfig } from '../config.js';
 import { hashPassword } from '../auth/password.js';
 import { members, memberAliases, officerAccounts, officerSessions, officerAudit,
   mirrorWorldBosses, mirrorWorldSessions, mirrorWorldResults, mirrorWorldResultHistory,
-  mirrorWorldBossHistory } from '../db/schema.js';
+  mirrorWorldBossHistory, mirrorBenchmarkPolicies } from '../db/schema.js';
 
 const url=process.env.AUTH_TEST_DATABASE_URL;
 
@@ -22,7 +22,7 @@ test('Mirror World: boss/session, human-reviewed leaderboard, privacy and audite
     const root='/api/management/mirror-world';
     const leader=request.agent(app),clerk=request.agent(app);
     async function clear(){
-      await db.delete(mirrorWorldResultHistory);await db.delete(mirrorWorldResults);
+      await db.delete(mirrorBenchmarkPolicies);await db.delete(mirrorWorldResultHistory);await db.delete(mirrorWorldResults);
       await db.delete(mirrorWorldSessions);await db.delete(mirrorWorldBossHistory);
       await db.delete(mirrorWorldBosses);
       await db.delete(memberAliases);await db.delete(members);
@@ -113,6 +113,18 @@ test('Mirror World: boss/session, human-reviewed leaderboard, privacy and audite
 
       const detail=await leader.get(root+'/sessions/'+sid).expect(200);
       assert.equal(detail.body.results.length,3);
+      assert.equal(detail.body.benchmarkPolicy.version,0);
+      assert.equal(detail.body.results[0].nonWhaleEvaluation.status,'unknown');
+      const rules={version:0,policy:{grRange:20,minPeers:3,supportClasses:['Mage'],overrides:[{memberId:member.id,role:'support'}]}};
+      await request(app).put(root+'/benchmark-policy').send(rules).expect(401);
+      await clerk.put(root+'/benchmark-policy').set('Origin',origin).send(rules).expect(403);
+      await leader.put(root+'/benchmark-policy').send(rules).expect(403);
+      await leader.put(root+'/benchmark-policy').set('Origin',origin).send({...rules,policy:{...rules.policy,minPeers:1}}).expect(400);
+      await leader.put(root+'/benchmark-policy').set('Origin',origin).send(rules).expect(200);
+      await leader.put(root+'/benchmark-policy').set('Origin',origin).send(rules).expect(409);
+      const updatedRules=await clerk.get(root+'/sessions/'+sid).expect(200);
+      assert.equal(updatedRules.body.benchmarkPolicy.version,1);
+      assert.equal(updatedRules.body.results[0].nonWhaleEvaluation.status,'support');
       assert.equal(detail.body.results[0].damageRaw,'18.8B');
       assert.equal(detail.body.results[0].damageEstimate,'18800000000');
       assert.equal(detail.body.results[0].averageDpsEstimate,'20888888.89');

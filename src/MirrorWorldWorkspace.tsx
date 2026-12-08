@@ -3,6 +3,7 @@ import './mirror-world.css';
 import { uploadMirrorEvidence } from './lib/mirror-evidence';
 import { MirrorOcrReview } from './MirrorOcrReview';
 import { MirrorBossInsights } from './MirrorBossInsights';
+import {MirrorBenchmarkSettings,evaluationLabels,type PolicyRecord,type Evaluation} from './MirrorBenchmarkSettings';
 
 type Officer={id:string;role:'GUILD_LEADER'|'OFFICER'|'CLERK'};
 type Context={officer:Officer;onExpired:()=>void};
@@ -15,8 +16,9 @@ type Result={
   damageEstimate:string;approximate:boolean;averageDpsEstimate:string;
   characterPower?:string|null;gearContext?:{snapshotId:string|null;capturedAt:string|null;sourceRow:number|null;sourcePlayer:string|null;gearScore:number|null;job:string|null;reason:string|null}|null;
   sourceReference:string;evidenceUploadId:string|null;version:number;reviewedAt:string;
+  marked?:boolean;support?:boolean;allEvaluation?:Evaluation|null;nonWhaleEvaluation?:Evaluation|null;
 };
-type Detail={session:Session;results:Result[]};
+type Detail={session:Session;results:Result[];truncated?:boolean;benchmarkPolicy?:PolicyRecord};
 const root='/api/management/mirror-world';
 function localDateTime(){
   const now=new Date();
@@ -46,6 +48,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
   const [recordOpen,setRecordOpen]=useState(false),[manualOpen,setManualOpen]=useState(false);
   const initialSelection=useRef(false);
   const [detail,setDetail]=useState<Detail|null>(null);
+  const [excludeWhales,setExcludeWhales]=useState(true);
   const [bossName,setBossName]=useState('');
   const [bossId,setBossId]=useState('');
   const [date,setDate]=useState(localDateTime);
@@ -176,9 +179,13 @@ export function MirrorWorldView({officer,onExpired}:Context){
         <h2>Damage leaderboard</h2><p>Reviewed results for the selected session.</p>
         {!detail.results.length&&<p className="roster-note">No reviewed results yet. Missing ranks are not zero scores.</p>}
         <p className="roster-note">GR available for {detail.results.filter(r=>r.gearContext?.gearScore!=null).length}/{detail.results.length} reviewed players. CP = damage ÷ session GR. Average DPS uses the recorded session duration; standard duration is 600 seconds. Historical GR is a dated observation, not a live equipment reading.</p>
-        <div className="roster-table-wrap"><table className="mirror-performance-table"><thead><tr><th>Rank</th><th>Player</th><th>Class</th><th>GR</th><th>Total damage</th><th>Avg. DPS</th><th>Character Power</th><th>Details</th></tr></thead><tbody>
-          {detail.results.map(r=><tr key={r.id}><td>{r.rank??'—'}</td><th scope="row">{r.characterName}</th><td>{r.gearContext?.job??'—'}</td><td>{r.gearContext?.gearScore?.toLocaleString('en-US')??'—'}</td><td><strong>{r.damageRaw}</strong><small>{r.approximate?'≈ ':''}{formatDamage(r.damageEstimate)}</small></td><td>{formatDecimal(r.averageDpsEstimate)}</td><td><strong>{formatDecimal(r.characterPower)}</strong></td><td><details><summary>Source & correction</summary><small>{r.sourceReference} · version {r.version}</small>{r.gearContext?.capturedAt&&<small>Dossier: {dateLabel(r.gearContext.capturedAt)} (Manila) · {r.gearContext.snapshotId}{r.gearContext.sourceRow?' · row '+r.gearContext.sourceRow:''}</small>}<small>{r.gearContext?r.gearContext.reason??'Dated exact-name observation saved with result':'Historical GR/class not captured (legacy result)'}</small>{r.evidenceUploadId&&<a target="_blank" rel="noopener noreferrer" href={'/api/management/attendance/evidence/'+r.evidenceUploadId+'/file'}>View private screenshot (7-day window)</a>}<button type="button" disabled={busy||importBusy} onClick={()=>editResult(r)}>Correct</button></details></td></tr>)}
+        <div className="mirror-actions"><label className="roster-check"><input type="checkbox" checked={excludeWhales} onChange={e=>setExcludeWhales(e.target.checked)}/>Exclude marked whales from benchmarks</label><button type="button" disabled={busy||importBusy} onClick={()=>void refreshDetail(selected).catch(e=>setError(message(e)))}>Refresh results & settings</button></div>
+        {detail.truncated&&<p className="roster-note" role="alert">Only 500 reviewed results shown; benchmarks paused because the session is incomplete.</p>}
+        {detail.benchmarkPolicy?<><p className="roster-note">Comparable peers: same recorded class/session · GR ±{detail.benchmarkPolicy.policy.grRange}% · at least {detail.benchmarkPolicy.policy.minPeers} other eligible players. Support designations always exempt. Current rules and whale tags apply to historical views.</p><MirrorBenchmarkSettings key={detail.session.id+':'+detail.benchmarkPolicy.version} record={detail.benchmarkPolicy} rows={detail.results} canEdit={officer.role!=='CLERK'} disabled={busy||importBusy} onSave={async record=>{await api(root+'/benchmark-policy',{method:'PUT',body:JSON.stringify(record)},onExpired);await refreshDetail(selected);}}/></>:<p className="roster-note">Benchmark settings unavailable. Refresh after API update.</p>}
+        <div className="roster-table-wrap"><table className="mirror-performance-table"><thead><tr><th>Rank</th><th>Player</th><th>Class</th><th>GR</th><th>Total damage</th><th>Avg. DPS</th><th>Character Power</th><th>Efficiency</th><th>Details</th></tr></thead><tbody>
+          {detail.results.map(r=>{const evaluation=excludeWhales?r.nonWhaleEvaluation:r.allEvaluation;return <tr key={r.id}><td>{r.rank??'—'}</td><th scope="row">{r.characterName}{r.marked&&<small>🐋 Whale</small>}{r.support&&<small>Support</small>}</th><td>{r.gearContext?.job??'—'}</td><td>{r.gearContext?.gearScore?.toLocaleString('en-US')??'—'}</td><td><strong>{r.damageRaw}</strong><small>{r.approximate?'≈ ':''}{formatDamage(r.damageEstimate)}</small></td><td>{formatDecimal(r.averageDpsEstimate)}</td><td><strong>{formatDecimal(r.characterPower)}</strong></td><td>{evaluation?.efficiency!=null&&<strong>{formatDecimal(evaluation.efficiency)}%</strong>}<small>{evaluation?evaluationLabels[evaluation.status]??evaluation.status:'Not evaluated'}</small>{evaluation&&evaluation.peerCount>0&&<small>{evaluation.peerCount} peers{evaluation.medianCP!==null?' · median CP '+formatDecimal(evaluation.medianCP):''}</small>}</td><td><details><summary>Source & correction</summary><small>{r.sourceReference} · version {r.version}</small>{r.gearContext?.capturedAt&&<small>Dossier: {dateLabel(r.gearContext.capturedAt)} (Manila) · {r.gearContext.snapshotId}{r.gearContext.sourceRow?' · row '+r.gearContext.sourceRow:''}</small>}<small>{r.gearContext?r.gearContext.reason??'Dated exact-name observation saved with result':'Historical GR/class not captured (legacy result)'}</small>{r.evidenceUploadId&&<a target="_blank" rel="noopener noreferrer" href={'/api/management/attendance/evidence/'+r.evidenceUploadId+'/file'}>View private screenshot (7-day window)</a>}<button type="button" disabled={busy||importBusy} onClick={()=>editResult(r)}>Correct</button></details></td></tr>;})}
         </tbody></table></div>
+        <details><summary>How efficiency is calculated</summary><p className="roster-note">Character Power is total damage divided by recorded GR. Efficiency is CP divided by median comparable peer CP, multiplied by 100. Self excluded; zero damage is known, zero median cannot be evaluated. Thresholds: 150% exceptional, 120% standout, 100% above benchmark, 80% within expected range, below 80% review suggested. These are provisional descriptive indicators, not grades or evidence of poor play. Damage and gear observations may be approximate. Display filters must not change peer pools.</p></details>
       </section>}
     <details className="roster-card officer-secondary"><summary>Historical performance & boss information</summary>
 <MirrorBossInsights bosses={bosses} members={members}

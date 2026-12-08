@@ -1,3 +1,4 @@
+import type {BenchmarkPolicy} from '../mirror/benchmarks.js';
 import type {GearContext} from '../mirror/gear-context.js';
 import type {MemberExportRow,Resolution} from '../roster/workbook.js';
 import type {ExportRow} from '../league/workbook.js';
@@ -379,3 +380,11 @@ export const memberSnapshotReviews=pgTable('member_snapshot_reviews',{
   reviewedBy:uuid('reviewed_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
   createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
 },table=>[uniqueIndex('member_snapshot_review_version_uidx').on(table.currentId,table.baselineId,table.version)]);
+
+/** Append-only shared Mirror World evaluation rules, separate from raw observations. */
+export const mirrorBenchmarkPolicies=pgTable('mirror_benchmark_policies',{
+ version:integer('version').primaryKey(),
+ policy:jsonb('policy').$type<BenchmarkPolicy>().notNull(),
+ updatedBy:uuid('updated_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
+ createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
+});
