@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
 import {type RosterIdentity,readScreenshotWithNativeOcr,matchRosterIdentity} from './lib/mirror-ocr';
-import {proposedRows,rowIssues,MAX_MIRROR_PAGES,MAX_MIRROR_BYTES,MAX_MIRROR_ROWS,type ReviewRow,type SavedRow} from './lib/mirror-batch';
+import {proposedRows,rowIssues,alreadySaved,bulkSelectableRows,MAX_MIRROR_PAGES,MAX_MIRROR_BYTES,MAX_MIRROR_ROWS,type ReviewRow,type SavedRow} from './lib/mirror-batch';
 import {uploadMirrorEvidence} from './lib/mirror-evidence';
 import {readMirrorSheet,downloadMirrorSheet,type MirrorSheetRow} from './lib/mirror-sheet';
 import {readMirrorScreenshotWithTesseract,verifyMirrorScreenshot} from './lib/tesseract-reader';
@@ -69,7 +69,7 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
      const imported=await readMirrorSheet(file,sessionId),id=nextId.current++;
      const candidates=imported.map((r,i):ReviewRow=>{
        const match=matchRosterIdentity(r.player,roster);
-       const reference=r.sourceReference+' [via '+cleanReference(file.name)+' row '+(i+2)+']';
+       const reference=r.sourceReference?r.sourceReference+' [via '+cleanReference(file.name)+' row '+(i+2)+']':cleanReference(file.name)+' row '+(i+2);
        if(reference.length>255)throw Error('Source reference too long in row '+(i+2)+'; shorten the source reference or file name');
        return {key:id+':'+i,pageId:id,name:r.player,memberId:match.memberId??'',rank:r.rank,damageRaw:r.damageRaw,selected:false,warnings:['Verify against original source; spreadsheet is not screenshot evidence'],matchStatus:match.status,sourceReference:reference};
      });
@@ -119,8 +119,8 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
  }
  function addManual(p:Source){patch(p.id,{rows:[...p.rows,{key:p.id+':manual:'+nextManual.current++,pageId:p.id,name:'Manual entry',memberId:'',rank:'',damageRaw:'',selected:false,warnings:['Verify against source'],matchStatus:'MANUAL'}]});setSourceFilter(String(p.id));setPage(Math.floor(p.rows.length/PAGE_SIZE));}
  function selectClean(){
-   const clean=rows.filter(r=>!flags.get(r.key)?.length&&sources.some(p=>p.id===r.pageId&&(p.file||cleanReference(p.source).length>=3))).slice(0,MAX_MIRROR_ROWS);
-   const keys=new Set(clean.map(r=>r.key));setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:keys.has(r.key)}))})));setAck(false);setNotice('Selected '+clean.length+' nonconflicting candidates. Every selected row still requires human verification.');
+   const clean=bulkSelectableRows(rows,existing).filter(r=>sources.some(p=>p.id===r.pageId&&(p.file||cleanReference(p.source).length>=3))).slice(0,MAX_MIRROR_ROWS);
+   const keys=new Set(clean.map(r=>r.key));setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:keys.has(r.key)}))})));setAck(false);setNotice('Selected '+clean.length+' nonconflicting candidates; matching saved rows and identical overlaps were excluded. Every selected row still requires human verification.');
  }
  async function commit(e:FormEvent){
    e.preventDefault();if(!canSave)return;
@@ -152,7 +152,7 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
    {!rosterReady&&<button type="button" disabled={busy} onClick={()=>setRosterReload(v=>v+1)}>Reload member index</button>}
    <div className="mirror-batch-controls"><label className="roster-field">Add leaderboard screenshots (PNG/JPEG/WebP, 5 MB each)<input type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>{const list=Array.from(e.target.files??[]);e.target.value='';if(list.length)void addFiles(list);}}/></label>
      <div className="mirror-actions"><button type="button" disabled={busy||sources.length>=MAX_MIRROR_PAGES} onClick={addText}>Add manual source</button><button type="button" className="roster-primary" disabled={busy||!rosterReady||!unread.length} onClick={()=>void recognize(unread)}>Read all unread screenshots ({unread.length})</button></div>
-     <details><summary>Import reviewed CSV / XLSX</summary><p className="roster-note">Use the exported Mirror World template for this session. Spreadsheet rows remain unselected candidates; original screenshots are not attached automatically.</p><label className="roster-field">Choose a spreadsheet (2 MiB max)<input type="file" accept=".csv,.xlsx" disabled={busy||!rosterReady} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void addSheet(f);}}/></label><button type="button" disabled={busy} onClick={()=>void run(()=>downloadMirrorSheet([],sessionId,'xlsx'))}>Download XLSX template</button></details>
+     <details><summary>Import reviewed CSV / XLSX</summary><p className="roster-note">Required: Player, Rank, Displayed Damage. Session ID and Source Reference are optional. Blank or omitted session IDs use the selected encounter; conflicting IDs are rejected. Confirm the encounter before saving. Original screenshots are not attached automatically.</p><label className="roster-field">Choose a spreadsheet (2 MiB max)<input type="file" accept=".csv,.xlsx" disabled={busy||!rosterReady} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void addSheet(f);}}/></label><button type="button" disabled={busy} onClick={()=>void run(()=>downloadMirrorSheet([],sessionId,'xlsx'))}>Download XLSX template</button></details>
      <label className="roster-check"><input type="checkbox" disabled={busy} checked={enhance} onChange={e=>setEnhance(e.target.checked)}/>Enhance contrast</label>
      <p className="roster-note">{sources.length}/{MAX_MIRROR_PAGES} sources · {(sources.reduce((s,p)=>s+(p.file?.size??0),0)/1024/1024).toFixed(1)} / 75 MiB · OCR runs sequentially in this browser. Only approved sources are uploaded.</p>
      {busy&&<p role="status" aria-live="polite">{progress||'Processing…'}</p>}
@@ -168,8 +168,8 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
      </div>}
    </div>}
    {!!rows.length&&<form className="mirror-ocr-review" onSubmit={e=>void commit(e)}>
-     <h3>Consolidated leaderboard review</h3><p className="roster-note">{rows.length} candidates · {approved.length} selected · {existing.length} already saved. Repeated ranks or member identities across pages are highlighted; choose one source for each reviewed result. Missing ranks stay unknown.</p>
-     <div className="mirror-actions"><button type="button" disabled={busy} onClick={selectClean}>Select nonconflicting candidates</button><button type="button" disabled={busy} onClick={()=>{setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:false}))})));setAck(false);}}>Clear selection</button><label>Source page <select value={sourceFilter} disabled={busy} onChange={e=>{setSourceFilter(e.target.value);setPage(0);}}><option value="all">All pages</option>{sources.map(p=><option key={p.id} value={p.id}>Page {p.id}</option>)}</select></label></div>
+     <h3>Consolidated leaderboard review</h3><p className="roster-note">{rows.length} candidates · {approved.length} selected · {existing.length} already saved · {rows.filter(r=>alreadySaved(r,existing)).length} observations match saved results. Identical matched overlaps can be bulk-selected once; disagreements remain for review. Missing ranks stay unknown.</p>
+     <div className="mirror-actions"><button type="button" disabled={busy} onClick={selectClean}>Select unique new candidates</button><button type="button" disabled={busy} onClick={()=>{setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:false}))})));setAck(false);}}>Clear selection</button><label>Source page <select value={sourceFilter} disabled={busy} onChange={e=>{setSourceFilter(e.target.value);setPage(0);}}><option value="all">All pages</option>{sources.map(p=><option key={p.id} value={p.id}>Page {p.id}</option>)}</select></label></div>
      <div className="mirror-ocr-scroll"><table><thead><tr><th>Include</th><th>Source</th><th>Read name</th><th>Match member</th><th>Rank</th><th>Displayed damage</th><th>Review flags</th></tr></thead><tbody>
        {visible.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE).map(r=><tr key={r.key} className={flags.get(r.key)?.length?'mirror-overlap-row':''}>
          <td><input type="checkbox" aria-label={'Include '+r.key} disabled={busy} checked={r.selected} onChange={e=>patchRow(r.key,{selected:e.target.checked})}/></td><td><button type="button" onClick={()=>setActiveId(r.pageId)}>Page {r.pageId}</button>{r.sourceReference&&<small>{r.sourceReference}</small>}</td>
