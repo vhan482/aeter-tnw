@@ -12,7 +12,10 @@ test('Cross-source overlap is visible; selection of one reviewed row resolves it
  assert.match(flags.get(rows[3].key)!.join(' '),/Choose a verified member/);
  assert.deepEqual(rowIssues([rows[0],rows[1]],[]).get(rows[0].key),[]);
  assert.match(rowIssues([rows[1]],[{memberId:'a',rank:2}]).get(rows[1].key)!.join(' '),/Rank already saved/);
- assert.match(rowIssues([rows[0]],[{memberId:'a',rank:null}]).get(rows[0].key)!.join(' '),/Member already saved/);
+ assert.match(rowIssues([rows[0]],[{memberId:'a',rank:null}]).get(rows[0].key)!.join(' '),/Saved member differs — review existing result/);
+ assert.match(rowIssues([rows[0]],[{memberId:'a',rank:1,damageRaw:'18.8b'}]).get(rows[0].key)!.join(' '),/Already saved — matching result/);
+ assert.match(rowIssues([rows[0]],[{memberId:'a',rank:1,damageRaw:'18.9B'}]).get(rows[0].key)!.join(' '),/Saved member differs/);
+ assert.match(rowIssues([rows[0]],[{memberId:'a',rank:1}]).get(rows[0].key)!.join(' '),/Saved member differs/);
 });
 test('Damage review validation agrees with server for representative values',()=>{
  for(const value of ['18.8B','0','4.2M','1,200','1.123K','1.5','unknown','-1','1.2345B','999999999999999T','0.1K','1,20M']){
