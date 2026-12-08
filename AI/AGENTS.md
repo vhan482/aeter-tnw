@@ -15,6 +15,10 @@ Build a maintainable, low-cost Ragnarok: The New World guild management app. Fol
 7. Update `AI/HANDOFF.md` and, when deciding a new technical direction, `AI/DECISIONS.md`.
 8. Never say a file was committed/deployed unless tools verified success.
 
+## Officer-facing UX
+
+Follow the approved [UX standard](UX_STANDARD.md) on every officer-facing change. Present important information first, exploration second, data entry third and technical details on demand. Include the applicable UX checks in PR acceptance; preserve critical warnings, review gates and data semantics.
+
 ## Stack boundaries
 
 - Frontend: React + Vite + TypeScript, Tailwind, shadcn/ui.

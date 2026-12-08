@@ -1,5 +1,10 @@
 # Aeternum TNW — Product North Star
 
+## December 8 — approved officer-friendly design standard
+
+Aeternum is a guild command center for non-technical officers. Across modules, prioritize information first, exploration second, data entry third, and technical details on demand. Preserve necessary review warnings, permissions and data safeguards. Follow the canonical [Officer-friendly UX standard](AI/UX_STANDARD.md) for implementation and acceptance. Apply incrementally to approved features; this does not expand module scope.
+
+
 ## December 8 — Guild League workflow refinement
 
 Guild League native XLSX is the sole active entry interface; historical screenshot data/API retained, manual and OCR UI retired for this module only. Contextual review flags are opt-in per class and relevant contribution metric, independent of normal sorting. Positive contribution highlights remain descriptive. No role inference or automatic disciplinary action.
