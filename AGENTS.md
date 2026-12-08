@@ -9,4 +9,6 @@ Before making changes, read in this order:
 5. [`AI/SCREENSHOT_EXTRACTION.md`](AI/SCREENSHOT_EXTRACTION.md) — ingestion and OCR rules.
 6. [`AI/DECISIONS.md`](AI/DECISIONS.md), [`AI/TASKS.md`](AI/TASKS.md), [`AI/HANDOFF.md`](AI/HANDOFF.md) — decisions, backlog and current state.
 
+For officer-facing work, also read [`AI/UX_STANDARD.md`](AI/UX_STANDARD.md) — the approved project-wide UX hierarchy and acceptance checklist.
+
 **Core rule:** Do not convert assumptions into facts. Preserve screenshot provenance. Avoid expensive infrastructure, silent imports and unreviewed disciplinary automation.

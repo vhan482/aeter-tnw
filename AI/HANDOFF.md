@@ -1,5 +1,10 @@
 # Agent Handoff / Current Project State
 
+## December 8 — UX standard approved
+
+PR #37 is merged at d0c0154; deployment not verified. User approved the officer-friendly hierarchy project-wide. Canonical guidance: [UX_STANDARD.md](UX_STANDARD.md), linked from North Star and both agent instruction files. Future officer-facing changes should follow its acceptance checklist. Documentation only; no runtime or database changes.
+
+
 ## December 8 — flat workspace buttons
 
 PR27–29 deployed at 14c0aae, production build/health/readiness/origin verified and main CI passed. User requests flatter buttons. Shared scoped workspace CSS normalizes primary/secondary controls, sidebar, underline Members tabs, file selector, League segments and whale state; removes legacy League button lift/glow. Preserve handlers and disabled semantics, explicit focus indication, reduced motion and responsive hit areas. No API, schema or dependency changes. Visual/browser acceptance and CI pending.

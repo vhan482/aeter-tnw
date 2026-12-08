@@ -1,5 +1,10 @@
 # Decision Register
 
+## December 8 — approved officer-friendly UX standard
+
+Project owner explicitly approved the four-principle hierarchy after the Guild League dashboard-first change (PR #37). Adopt [AI/UX_STANDARD.md](UX_STANDARD.md) as the canonical design standard across Aeternum. Information first, exploration second, data entry third, technical details on demand. Apply to future changes and incremental redesigns; do not treat presentation simplification as permission to relax safeguards or expand feature scope.
+
+
 ## December 8 — flat action styling
 
 D-V2-19: Use shared flat, restrained dark workspace button styles, gold primary action, underline tabs, muted secondary controls, visible focus and explicit selected states. Limit change to authenticated workspace, no workflow/data changes; retain login styling and existing layout.
