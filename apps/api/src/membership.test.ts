@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {membershipAt,manilaDate,membershipTransition,type MembershipTransition} from './roster/membership.js';
+import {membershipAllowed,isFormer} from '../../../src/lib/member-membership.ts';
+const today='2026-12-08';
+const left:MembershipTransition={from:'ACTIVE',to:'LEFT',effectiveOn:'2026-11-20',reason:'Confirmed departure'};
+const returned:MembershipTransition={from:'LEFT',to:'ACTIVE',effectiveOn:'2026-11-25',reason:'Confirmed return'};
+test('Dated membership does not retroactively remove historical performance; rejoin preserves former interval',()=>{
+ const person={memberStatus:'ACTIVE',joinedOn:'2026-11-01'};
+ assert.equal(membershipAt(person,[left,returned],'2026-11-19',today),'review');
+ assert.equal(membershipAt(person,[left,returned],'2026-11-20',today),'excluded');
+ assert.equal(membershipAt(person,[left,returned],'2026-11-24',today),'excluded');
+ assert.equal(membershipAt(person,[left,returned],'2026-11-25',today),'eligible');
+ assert.equal(membershipAt(person,[left,returned],'2026-10-31',today),'excluded');
+ assert.equal(membershipAt({...person,memberStatus:'ON_LEAVE'},[],today,today),'eligible');
+ assert.equal(membershipAt({...person,memberStatus:'INACTIVE'},[],today,today),'eligible');
+});
+test('Unknown departure date requires review for historical encounters but excludes current former members',()=>{
+ const person={memberStatus:'LEFT',joinedOn:null};
+ assert.equal(membershipAt(person,[],'2026-11-19',today),'review');
+ assert.equal(membershipAt(person,[],today,today),'excluded');
+ assert.equal(membershipAt(person,[left],'2026-11-21',today),'excluded');
+ assert.equal(membershipAt({...person,memberStatus:'REMOVED'},[],today,today),'excluded');
+ assert.equal(membershipAllowed({id:'fixture',characterName:'Fixture',membershipEligibility:'excluded'},true),false);
+ assert.equal(membershipAllowed({id:'fixture',characterName:'Fixture',membershipEligibility:'review'},false),false);
+ assert.equal(membershipAllowed({id:'fixture',characterName:'Fixture',membershipEligibility:'review'},true),true);
+ assert.equal(isFormer('ON_LEAVE'),false);
+ assert.equal(isFormer('REMOVED'),true);
+ assert.equal(membershipTransition({from:'ACTIVE',to:'LEFT',reason:'No date'}),null);
+ assert.equal(manilaDate(new Date('2026-12-07T16:00:00Z')),today);
+});
