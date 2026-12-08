@@ -11,7 +11,8 @@ export function membershipTransition(value:Record<string,unknown>):MembershipTra
  if(typeof from!=='string'||typeof to!=='string'||!memberStatuses.includes(from as MembershipStatus)||!memberStatuses.includes(to as MembershipStatus)||typeof effectiveOn!=='string'||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(effectiveOn)||typeof reason!=='string')return null;
  return {from:from as MembershipStatus,to:to as MembershipStatus,effectiveOn,reason};
 }
-export function membershipAt(member:{memberStatus:string;joinedOn:string|null},events:MembershipTransition[],on:string):MembershipEligibility{
+export function membershipAt(member:{memberStatus:string;joinedOn:string|null},events:MembershipTransition[],on:string,today=manilaDate(new Date())):MembershipEligibility{
+ if(on>=today&&formerMember(member.memberStatus))return 'excluded';
  if(member.joinedOn&&on<member.joinedOn)return 'excluded';
  const ordered=[...events].sort((a,b)=>b.effectiveOn.localeCompare(a.effectiveOn));
  const latest=ordered[0];
