@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState, useRef, type FormEvent } from 'react';
 import './roster-workspace.css';
 import './workspace-buttons.css';
 import './officer-first.css';
+import {ClassBadge,classAccent} from './ClassBadge';
 import {StrategicRoster} from './StrategicRoster';
 import { MirrorWorldView } from './MirrorWorldWorkspace';
 import {RegistrySnapshotSync,type RegistrySyncPlan} from './RegistrySnapshotSync';
 import {RegistryClassComposition} from './RegistryClassComposition';
 import {knownGearScore} from './lib/member-export';
-import {emptyRegistryFilters,filterRegistry,registryOptions,unknownFilter,type RegistryFilters} from './lib/registry-filters';
+import {emptyRegistryFilters,filterRegistry,registryOptions,registryFields,unknownFilter,type RegistryFilters} from './lib/registry-filters';
 import {RivalWhalePanel,whaleRequest} from './RegistryWhalePanel';
 import type {WhaleIdentity} from './lib/league-whales';
 import {MemberMembershipPanel} from './MemberMembershipPanel';
@@ -288,13 +289,13 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
           {loading?<p>Loading roster…</p>:<div className="roster-table-wrap"><table><thead><tr>
             <th>Character</th><th>Class / combat role</th><th>Status</th><th>Dossier GR</th><th></th>
           </tr></thead><tbody>
-            {shown.map(member=><tr key={member.id} className={selectedId===member.id?'roster-highlight':''}>
-              <td><strong>{member.characterName}</strong>{whaleReady&&isWhale(member)&&<span className="registry-whale-label">🐋 Whale</span>}<small>{observations.get(member.id)?.position??member.guildRole??'Guild rank unknown'}</small></td>
-              <td>{observations.get(member.id)?.job??member.jobClass??'—'}<small>{member.combatRole||'—'}</small></td>
+            {shown.map(member=>{const {job,position}=registryFields(member,observations);return <tr key={member.id} className={selectedId===member.id?'registry-class-row roster-highlight':'registry-class-row'} style={classAccent(job)}>
+              <td><div className="registry-character"><ClassBadge job={job}/><div><strong>{member.characterName}</strong>{whaleReady&&isWhale(member)&&<span className="registry-whale-label">🐋 Whale</span>}<small>{position??'Guild rank unknown'}</small></div></div></td>
+              <td><span className="registry-job-name">{job??'—'}</span><small>{member.combatRole||'—'}</small></td>
               <td><span className="roster-status">{labels[member.memberStatus]}</span></td>
               <td>{knownGearScore(observations.get(member.id))?.toLocaleString()??'—'}{syncPlan?.snapshot&&<small>{observations.has(member.id)?'Recorded in Dossier':'Not recorded'}</small>}</td>
               <td><button onClick={()=>{setSelectedId(member.id);setEditing(false);setAdding(false);setProfileTab('overview');}}>View</button></td>
-            </tr>)}
+            </tr>;})}
             {!filtered.length&&<tr><td colSpan={5} className="roster-empty">No matching registry profiles. Review Dossier enrollment or adjust filters.</td></tr>}
           </tbody></table></div>}
           {!loading&&filtered.length>0&&<div className="registry-filter-summary"><button type="button" disabled={page===0} onClick={()=>setRegistryPage(page-1)}>Previous</button><span>{page*25+1}–{Math.min((page+1)*25,filtered.length)} of {filtered.length}</span><button type="button" disabled={(page+1)*25>=filtered.length} onClick={()=>setRegistryPage(page+1)}>Next</button></div>}
@@ -318,7 +319,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
               <button type="submit" className="roster-primary" disabled={busy}>{busy?'Saving…':'Save member'}</button>
             </form>
           </>:selected?<>
-            <div className="roster-card-title"><div><h2>{selected.characterName}</h2><p>{observations.get(selected.id)?.job??selected.jobClass??'Class unknown'} · {selected.combatRole||'Role unknown'}</p></div>
+            <div className="roster-card-title"><div className="registry-profile-identity" style={classAccent(registryFields(selected,observations).job)}><ClassBadge job={registryFields(selected,observations).job}/><div><h2>{selected.characterName}</h2><p><span className="registry-job-name">{registryFields(selected,observations).job??'Class unknown'}</span> · {selected.combatRole||'Role unknown'}</p></div></div>
               <button onClick={()=>edit(selected)}>Edit</button></div>
             <div className="roster-row-actions registry-whale-actions"><button type="button" className="registry-whale-toggle" disabled={!whaleReady||whaleBusy} aria-pressed={whaleReady&&isWhale(selected)} onClick={()=>void toggleRegistryWhale(selected)}>{!whaleReady?'Whale tag unavailable':isWhale(selected)?'🐋 Whale · unmark':'Mark whale'}</button><small className="roster-note">Shared across League matches.</small></div>
             <div className="roster-profile-facts"><span>Membership: <b>{labels[selected.memberStatus]}</b></span>

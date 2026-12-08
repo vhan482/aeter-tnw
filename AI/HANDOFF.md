@@ -364,3 +364,7 @@ Separate branch feat/league-guild-distinction from merged PR51 0876dab. Owner ap
 ## INT-02 — Opponent Dossier
 
 Branch feat/opponent-dossier from merged PR52 cc56e57. Adds authenticated existing League router GET /opponents?offset= and /opponent-dossier?guild=&limit= (1–20), metadata-only index and selected-guild historical summary, no raw workbook bytes or home roster data. New Guild League tab keeps unsaved battle review mounted; on-demand dossier fetch, responsive class composition, encounter results, recurring exact-name table and clear scope limitations. No new dependencies/migrations. Unit and authenticated integration cases added; CI/live pending. INT-03 player metric histories and INT-04 pattern analytics remain separate. Current VPS release still unverified; finish pinned deployment or deliberately retarget after fresh preflight and backup.
+
+## Class visuals — Member Registry
+
+Owner requested reuse of installed class logos in Member Registry. Shared ClassBadge and classAccent now appear in member rows, selected profile header and active class composition tiles; existing registryFields observed-class fallback and exact filter keys retained. Frontend only; no new artwork, schema, dependencies or permissions. Consolidated PR50–53 baa75f7 deployed with successful origin checks; authenticated UAT and artwork rights still pending. Registry update is separate, CI and browser acceptance pending.
