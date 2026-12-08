@@ -42,7 +42,7 @@ Follow the approved [UX standard](UX_STANDARD.md) on every officer-facing change
 
 ## Correctness rules
 
-- Mirror World 15-min average DPS ≈ accumulated damage / 900; the screenshot number is **not** DPS.
+- Mirror World average DPS ≈ accumulated damage / recorded duration (standard new sessions 600 seconds; preserve older recorded durations); screenshot damage is **not** DPS.
 - Guild League's DPS-tab damage is a **total** unless valid elapsed time is supplied.
 - Main/Sub Guild League and DPS/Support/Strategy tabs must merge by player identity/context, not same row index.
 - Screenshots can be partial; missing rows are not absentees.

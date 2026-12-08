@@ -3,6 +3,7 @@ import './mirror-world.css';
 import { uploadMirrorEvidence } from './lib/mirror-evidence';
 import { MirrorOcrReview } from './MirrorOcrReview';
 import { MirrorBossInsights } from './MirrorBossInsights';
+import {MirrorGearReview} from './MirrorGearReview';
 import {MirrorBenchmarkSettings,evaluationLabels,type PolicyRecord,type Evaluation} from './MirrorBenchmarkSettings';
 import {defaultFilters,filterMirrorRows,validGRRange,type MirrorFilters,type MirrorRanks,type RankBucket} from './lib/mirror-leaderboard';
 
@@ -191,6 +192,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
         <div className="mirror-actions"><label className="roster-check"><input type="checkbox" checked={excludeWhales} onChange={e=>setExcludeWhales(e.target.checked)}/>Exclude marked whales from benchmarks</label><button type="button" disabled={busy||importBusy} onClick={()=>void refreshDetail(selected).catch(e=>setError(message(e)))}>Refresh results & settings</button></div>
         {detail.truncated&&<p className="roster-note" role="alert">Only 500 reviewed results shown; comparative rankings and benchmarks paused because the session exceeds the review limit.</p>}
         {detail.benchmarkPolicy?<><p className="roster-note">Comparable peers: same recorded class/session · GR ±{detail.benchmarkPolicy.policy.grRange}% · at least {detail.benchmarkPolicy.policy.minPeers} other eligible players. Support designations always exempt. Current rules and whale tags apply to historical views.</p><MirrorBenchmarkSettings key={detail.session.id+':'+detail.benchmarkPolicy.version} record={detail.benchmarkPolicy} rows={detail.results} canEdit={officer.role!=='CLERK'} disabled={busy||importBusy} onSave={async record=>{await api(root+'/benchmark-policy',{method:'PUT',body:JSON.stringify(record)},onExpired);await refreshDetail(selected);}}/></>:<p className="roster-note">Benchmark settings unavailable. Refresh after API update.</p>}
+        {officer.role!=='CLERK'&&<MirrorGearReview key={selected} sessionId={selected} onExpired={onExpired} onSaved={()=>refreshDetail(selected)} disabled={busy||importBusy} onBusyChange={setImportBusy}/>}
         <div className="mirror-filter-controls">
           <label className="roster-field">Search player<input value={filters.search} onChange={e=>changeFilter('search',e.target.value)} placeholder="Character name"/></label>
           <label className="roster-field">Class<select value={filters.job} onChange={e=>changeFilter('job',e.target.value)}><option value="">All classes</option>{jobs.map(j=><option key={j} value={'job:'+j}>{j}</option>)}<option value="unknown">Unknown class</option></select></label>

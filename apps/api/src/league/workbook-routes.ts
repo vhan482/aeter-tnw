@@ -61,19 +61,20 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
     res.json(result);
   }));
   app.get(base+'/member-performance/:memberId',wrap(async(req,res)=>{
-    const id=uuid.safeParse(req.params.memberId);if(!id.success){invalid(res);return;}
+    const id=uuid.safeParse(req.params.memberId),query=z.object({limit:z.coerce.number().int().min(1).max(200).default(200)}).strict().safeParse(req.query);if(!id.success||!query.success){invalid(res);return;}
+    const limit=query.data.limit;
     const [member]=await db.select({name:members.characterName}).from(members).where(eq(members.id,id.data)).limit(1);
     if(!member){notFound(res);return;}
     const name=member.name.trim().normalize('NFC');
     const records=await db.select({id:imports.id,matchId:imports.matchId,rows:imports.rows,occurredAt:leagueMatches.occurredAt,opponentGuild:leagueMatches.opponentGuild,result:leagueMatches.result})
       .from(imports).innerJoin(leagueMatches,eq(imports.matchId,leagueMatches.id))
       .where(sql`${imports.rows} @> ${JSON.stringify([{guild:'Aeternum',player:name}])}::jsonb`)
-      .orderBy(desc(leagueMatches.occurredAt),desc(imports.id)).limit(201);
-    const selected=records.slice(0,200);
+      .orderBy(desc(leagueMatches.occurredAt),desc(imports.id)).limit(limit+1);
+    const selected=records.slice(0,limit);
     const guilds=[...new Set(selected.flatMap(r=>r.rows.map(p=>p.guild)))];
     const tags=guilds.length?await db.select({guild:leagueWhaleTags.guild,player:leagueWhaleTags.player}).from(leagueWhaleTags).where(and(eq(leagueWhaleTags.marked,true),inArray(leagueWhaleTags.guild,guilds))):[];
     const whales=new Set(tags.map(t=>JSON.stringify([t.guild,t.player])));
-    res.json({name,truncated:records.length>200,matchCount:selected.length,entries:selected.flatMap(({rows,...match})=>memberMatchEntries(rows,name,whales).map(entry=>({...match,...entry})))});
+    res.json({name,truncated:records.length>limit,matchCount:selected.length,entries:selected.flatMap(({rows,...match})=>memberMatchEntries(rows,name,whales).map(entry=>({...match,...entry})))});
   }));
   app.get(base+'/workbooks/:id',wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
