@@ -3,7 +3,7 @@ export const MAX_MIRROR_PAGES=30,MAX_MIRROR_BYTES=75*1024*1024,MAX_MIRROR_ROWS=2
 export type ReviewRow={key:string;pageId:number;name:string;memberId:string;rank:string;damageRaw:string;selected:boolean;membershipReviewed?:boolean;warnings:string[];matchStatus:string;sourceReference?:string};
 export type SavedRow={memberId:string;rank:number|null;damageRaw?:string};
 // Conservative suggestions only; never assign an ID from edit distance.
-function nameSuggestions(name:string,roster:RosterIdentity[]){
+export function nameSuggestions(name:string,roster:RosterIdentity[]){
  const needle=normalizeOcrName(name);
  if(needle.length<4||needle.length>128)return [];
  const distance=(a:string,b:string)=>{
