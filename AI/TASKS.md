@@ -271,3 +271,7 @@ UX-02 implemented in frontend branch: sticky navigation restoration, Notable Men
 ## MW-UX-01 — Mirror review workspace
 
 MW-UX-01 implemented in frontend branch; regression tests cover status classification, hidden conflicts and selection preservation. CI and browser UAT pending; confirm workbook and OCR intake, filter/pagination preservation, manual membership review, hidden selected errors, original-source acknowledgement, table separators, rank alignment and responsive scrolling.
+
+## ORG-01C — Compact raid board
+
+ORG-01C: compact raid board implemented in branch; verify saved plan preservation, 12 empty parties in new Main formation, explicit gap filling, custom groups, selected metric, drag/keyboard selection, clerk read-only access, leader/status warnings, known-GR coverage, responsive grid and collapsed/expanded statistics. Sub and Reserves unchanged in structure; no new composition policy. CI and browser acceptance pending.
