@@ -99,6 +99,13 @@
       "when": 1796734800000,
       "tag": "0013_mirror_benchmark_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796738400000,
+      "tag": "0014_mirror_session_archive",
+      "breakpoints": true
     }
   ]
 }
