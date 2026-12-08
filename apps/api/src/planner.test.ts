@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {randomUUID} from 'node:crypto';
+import {planInput,planIssues} from './planner/validation.js';
+import {moveMember,cloneDraft,formationText,type Draft,type PlannerMember} from '../../../src/lib/strategic-roster.ts';
+const a=randomUUID(),b=randomUUID(),p=randomUUID(),q=randomUUID();
+const member=(id:string,status='ACTIVE'):PlannerMember=>({id,characterName:'Fixture '+id.slice(0,4),jobClass:'Creator',combatRole:'DPS',memberStatus:status,gr:100000,cp:'123000.00',cpGr:90000,cpClass:'Creator',damageRaw:'11.07B'});
+const draft:Draft={name:'Fixture formation',eventOn:'2026-12-08',mainCapacity:60,subCapacity:90,parties:[{id:p,name:'Party one',field:'MAIN',raid:'Alpha',capacity:5,memberIds:[a],leaderId:a},{id:q,name:'Party two',field:'SUB',raid:null,capacity:1,memberIds:[b],leaderId:null}]};
+test('Party movement is exclusive, capacity checked and leader cleared when moved',()=>{
+ assert.throws(()=>moveMember(draft,a,q,member(a)),/full/);
+ const open=moveMember(draft,b,null,member(b));
+ const moved=moveMember(open,a,q,member(a));
+ assert.deepEqual(moved.parties[0].memberIds,[]);
+ assert.equal(moved.parties[0].leaderId,null);
+ assert.deepEqual(moved.parties[1].memberIds,[a]);
+ assert.equal(moveMember(moved,a,q,member(a)),moved);
+ assert.throws(()=>moveMember(open,b,q,member(b,'LEFT')),/current guild/);
+ assert.deepEqual(draft.parties[0].memberIds,[a]);
+});
+test('Server validation rejects duplicates, capacity overflow and cross-field raid misuse',()=>{
+ assert.equal(planInput.safeParse(draft).success,true);
+ assert.deepEqual(planIssues(draft),[]);
+ assert.ok(planIssues({...draft,parties:[draft.parties[0],{...draft.parties[1],memberIds:[a]}]}).some(e=>e.includes('more than once')));
+ assert.ok(planIssues({...draft,parties:[draft.parties[0],{...draft.parties[1],memberIds:[a,b]}]}).some(e=>e.includes('Party capacity')));
+ assert.ok(planIssues({...draft,parties:[{...draft.parties[0],leaderId:b}]}).some(e=>e.includes('leader')));
+ assert.ok(planIssues({...draft,mainCapacity:1,parties:[{...draft.parties[0],memberIds:[a,b]}]}).some(e=>e.includes('Main Battlefield')));
+ assert.ok(planIssues({...draft,parties:[{...draft.parties[1],raid:'Bravo'}]}).some(e=>e.includes('Main Battlefield')));
+ assert.equal(planInput.safeParse({...draft,eventOn:'2026-02-30'}).success,false);
+});
+test('Clone gives new party IDs and excludes former members; copied lineup has no metrics',()=>{
+ const index=new Map([[a,member(a,'REMOVED')],[b,member(b)]]);
+ const copied=cloneDraft(draft,index,randomUUID);
+ assert.notEqual(copied.parties[0].id,p);
+ assert.deepEqual(copied.parties[0].memberIds,[]);
+ assert.equal(copied.parties[0].leaderId,null);
+ assert.deepEqual(copied.parties[1].memberIds,[b]);
+ const text=formationText(copied,index);
+ assert.ok(text.includes('Sub Battlefield')&&text.includes(member(b).characterName));
+ assert.ok(!text.includes('123000')&&!text.includes('100000')&&!text.includes('11.07B'));
+});
