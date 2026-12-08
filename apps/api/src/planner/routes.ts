@@ -13,6 +13,7 @@ import {planInput,planIssues,isCurrentMember,type PlanInput} from './validation.
 const base='/api/management/roster-plans',uuid=z.string().uuid();
 const active=(id:string)=>and(eq(rosterPlans.id,id),isNull(rosterPlans.archivedAt));
 type Reader=Pick<NodePgDatabase,'select'>;
+type WriteOutcome={error:string;status:number}|{plan:typeof rosterPlans.$inferSelect & {parties:PlanInput['parties']}};
 export function registerPlannerRoutes(app:Express,pool:pg.Pool,guards:Guards){
  const db=drizzle(pool);
  app.use(base,noStore,guards.authenticate,guards.ready);
@@ -55,7 +56,7 @@ export function registerPlannerRoutes(app:Express,pool:pg.Pool,guards:Guards){
    });
    if(!result){notFound(res);return;}res.json({plan:result});
  }));
- async function write(id:string|null,version:number|null,input:PlanInput,officerId:string){
+ async function write(id:string|null,version:number|null,input:PlanInput,officerId:string):Promise<WriteOutcome>{
    const problems=planIssues(input);if(problems.length)return {error:problems.join('; '),status:422} as const;
    return db.transaction(async tx=>{
      let existing:typeof rosterPlans.$inferSelect|undefined;
