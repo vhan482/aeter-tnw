@@ -26,3 +26,11 @@ export function filterRegistry<T extends RegistryProfile>(members:T[],observatio
     return (f.sort==='gr-asc'?x-y:y-x)||name(a,b);
   });
 }
+
+/** Active canonical members only, using exactly the class key used by the roster filter. */
+export function registryClassComposition<T extends RegistryProfile>(members:T[],observations:ReadonlyMap<string,MemberExportRow>){
+  const counts=new Map<string,number>();let active=0;
+  for(const m of members){if(m.memberStatus!=='ACTIVE')continue;active++;const key=filterKey(registryFields(m,observations).job);counts.set(key,(counts.get(key)??0)+1);}
+  const classes=[...counts].map(([key,count])=>({key,label:key===unknownFilter?'Unknown class':key.slice(6),count})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label));
+  return {active,classes};
+}

@@ -30,14 +30,19 @@ export function RegistrySnapshotSync({onExpired,onSynced,onPlan,refreshToken}:{o
     finally{setBusy(false);}
   }
   return <section className="roster-card registry-snapshot-sync">
-    <div className="roster-card-title"><div><h2>Latest Guild Dossier</h2><p>Reviewed source for registry enrollment and observed Gear Score.</p></div><button disabled={busy||loading} onClick={()=>setReload(v=>v+1)}>Refresh</button></div>
+    <div className="roster-card-title"><div><h2>Latest Guild Dossier</h2>{plan?.snapshot&&<p className="registry-source-filename">{plan.snapshot.originalName} · {new Date(plan.snapshot.capturedAt??plan.snapshot.createdAt).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'})} (Manila)</p>}</div><button disabled={busy||loading} onClick={()=>setReload(v=>v+1)}>Refresh</button></div>
     {loading&&<p role="status">Loading latest snapshot…</p>}
     {error&&<p role="alert" className="roster-error">{error}</p>}{message&&<p className="roster-success" role="status">{message}</p>}
     {plan&&!plan.snapshot&&<p>No saved snapshots. Upload a roster export in Guild Dossier first.</p>}
     {plan?.snapshot&&<>
-      <p>{plan.snapshot.originalName} · {new Date(plan.snapshot.capturedAt??plan.snapshot.createdAt).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'})} (Manila)</p>
-      <div className="roster-kpis"><div><small>Snapshot members</small><strong>{plan.entries.length}</strong></div><div><small>Matched registry profiles</small><strong>{plan.entries.filter(r=>r.state==='matched').length}</strong></div><div><small>Awaiting enrollment</small><strong>{candidates.length}</strong></div><div><small>Needs identity/status review</small><strong>{review.length}</strong></div></div>
-      <p className="roster-note">Latest capture date is used, falling back to upload time. Existing profiles, roles, member status and verified weekly GR are never overwritten. Missing names are not automatically marked left.</p>
+      <div className="registry-sync-summary">
+        <span><strong>{plan.entries.filter(r=>r.state==='matched').length}/{plan.entries.length}</strong> snapshot profiles matched</span>
+        {candidates.length===0&&review.length===0?<span className="registry-sync-ok">No enrollment or identity review required</span>:<>
+          {candidates.length>0&&<span className="registry-sync-attention">{candidates.length} awaiting enrollment</span>}
+          {review.length>0&&<span className="registry-sync-attention">{review.length} need identity/status review</span>}
+        </>}
+      </div>
+      <details className="registry-sync-policy"><summary>About Dossier synchronization</summary><p className="roster-note">Latest capture date is used, falling back to upload time. Existing profiles, roles, member status and verified weekly GR are never overwritten. Missing names are not automatically marked left.</p></details>
       {candidates.length>0&&<details><summary>Review &amp; enroll unmatched players ({candidates.length})</summary>
         <p className="roster-note">Select only genuinely new registry identities. If a player renamed their character, edit their existing registry profile first and refresh rather than creating a duplicate.</p>
         <label className="roster-check"><input type="checkbox" disabled={busy} checked={selected.size===candidates.length} onChange={e=>{setSelected(new Set(e.target.checked?candidates.map(r=>r.row.player):[]));setConfirmed(false);}}/>Select all eligible names</label>
