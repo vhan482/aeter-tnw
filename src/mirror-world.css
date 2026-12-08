@@ -89,3 +89,5 @@
 @media(max-width:950px){.mirror-insights-grid{grid-template-columns:1fr}}
 
 .mirror-preset-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.mirror-preset-grid button{display:grid;gap:5px;text-align:left;align-content:start}.mirror-preset-grid button strong{font-size:14px}.mirror-preset-grid button span{font-size:12px;white-space:normal}.mirror-preset-grid button small{font-size:11px;color:#a8bbd1}.mirror-preset-catalog .roster-note{padding:8px 0 0;margin:0}.mirror-preset-catalog .roster-card-title p{max-width:650px}
+
+.mirror-batch-controls{display:grid;gap:10px;margin:14px 0}.mirror-batch-source-list{display:grid;gap:6px;max-height:300px;overflow:auto}.mirror-batch-source{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}.mirror-batch-source>button:first-child{display:grid;gap:4px;text-align:left;overflow-wrap:anywhere}.mirror-batch-source small{color:#a8bbd1}.mirror-overlap-row{background:#493b2935}.mirror-ocr-scroll td button{white-space:nowrap}.mirror-ocr-scroll td:nth-child(4) select{min-width:180px}.mirror-ocr-input h3{margin:0}.mirror-batch-controls input[type=file]{width:100%;max-width:100%}

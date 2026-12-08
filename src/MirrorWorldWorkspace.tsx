@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import './mirror-world.css';
 import { uploadMirrorEvidence } from './lib/mirror-evidence';
 import { MirrorOcrReview } from './MirrorOcrReview';
@@ -50,6 +50,8 @@ export function MirrorWorldView({officer,onExpired}:Context){
   const [screenshot,setScreenshot]=useState<File|null>(null);
   const [editing,setEditing]=useState<Result|null>(null);
   const [busy,setBusy]=useState(false);
+  const [importBusy,setImportBusy]=useState(false);
+  const detailRequest=useRef(0);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [refreshCounter,setRefreshCounter]=useState(0);
@@ -66,14 +68,18 @@ export function MirrorWorldView({officer,onExpired}:Context){
     setSelected(old=>old||s.sessions[0]?.id||'');
   },[onExpired]);
   const refreshDetail=useCallback(async(id:string)=>{
+    const request=++detailRequest.current;
     const data=await api<Detail>(root+'/sessions/'+id,{},onExpired);
+    if(request!==detailRequest.current)return;
     setDetail(data);
     setRefreshCounter(old=>old+1);
   },[onExpired]);
   useEffect(()=>{void refresh().catch(e=>setError(message(e)));},[refresh]);
   useEffect(()=>{
-    if(!selected){setDetail(null);return;}
+    setDetail(null);
+    if(!selected){detailRequest.current++;return;}
     void refreshDetail(selected).catch(e=>setError(message(e)));
+    return()=>{detailRequest.current++;};
   },[selected,refreshDetail]);
 
   async function execute(action:()=>Promise<void>){
@@ -112,7 +118,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
     setError('');setNotice('');
   }
   function resetResult(){setEditing(null);setForm(empty);setScreenshot(null);}
-  function saveResult(e:FormEvent){e.preventDefault();if(!selected)return;void execute(async()=>{
+  function saveResult(e:FormEvent){e.preventDefault();if(!selected||importBusy)return;void execute(async()=>{
     if(!form.reviewed)throw new Error('You must personally review the source before saving');
     if(!form.memberId)throw new Error('Match the result to an actual member');
     if(editing&&screenshot)throw new Error('For an audited correction, retain the linked screenshot and update the reference');
@@ -171,14 +177,14 @@ export function MirrorWorldView({officer,onExpired}:Context){
             value={duration} onChange={e=>setDuration(e.target.value)}/></label>
           <label>Rotation (optional)<input maxLength={80} value={rotation}
             onChange={e=>setRotation(e.target.value)}/></label>
-          <button className="roster-primary" disabled={busy||!bossId}>Create session</button>
+          <button className="roster-primary" disabled={busy||importBusy||!bossId}>Create session</button>
         </form>
       </section>
       <section className="roster-card">
         <h2>Sessions</h2>
         {!sessions.length&&<p className="roster-note">No Mirror World sessions recorded yet.</p>}
         <div className="mirror-sessions">{sessions.map(s=><button key={s.id} type="button"
-          className={selected===s.id?'mirror-active':''} onClick={()=>{setSelected(s.id);resetResult();}}>
+          disabled={busy||importBusy} className={selected===s.id?'mirror-active':''} onClick={()=>{setSelected(s.id);resetResult();}}>
           <strong>{s.bossName}</strong><span>{dateLabel(s.startsAt)} · {s.durationSeconds}s</span>
         </button>)}</div>
         {detail&&<div className="mirror-session-summary">
@@ -192,9 +198,9 @@ export function MirrorWorldView({officer,onExpired}:Context){
       activeBossId={detail?.session.bossId??bossId} role={officer.role}
       refreshCounter={refreshCounter} onExpired={onExpired}
       onBossUpdated={async()=>{await refresh();if(selected)await refreshDetail(selected);}} />
-    {detail&&<MirrorOcrReview sessionId={selected} existing={detail.results}
-      onExpired={onExpired} onSaved={()=>refreshDetail(selected)} />}
-    {detail&&<div className="mirror-layout">
+    {detail?.session.id===selected&&<MirrorOcrReview key={selected} sessionId={detail.session.id} existing={detail.results}
+      onExpired={onExpired} onBusyChange={setImportBusy} onSaved={()=>refreshDetail(detail.session.id)} />}
+    {detail?.session.id===selected&&<div className="mirror-layout">
       <section className="roster-card">
         <h2>{editing?'Correct reviewed result':'Record player result'}</h2>
         <p className="roster-note">Use manual entry or the screenshot reader above. Verify every value against the original image before saving.</p>
@@ -223,7 +229,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
             onChange={e=>setForm({...form,reviewed:e.target.checked})}/>
             I checked the member, rank and total damage against the source screenshot</label>
           <div className="mirror-actions">
-            <button className="roster-primary" disabled={busy||!form.reviewed}>
+            <button className="roster-primary" disabled={busy||importBusy||!form.reviewed}>
               {busy?'Saving…':editing?'Save audited correction':'Save reviewed result'}</button>
             {editing&&<button type="button" onClick={resetResult}>Cancel</button>}
           </div>

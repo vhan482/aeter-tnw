@@ -1,10 +1,10 @@
-import type { Express } from 'express';
+import express, {type Express} from 'express';
 import type pg from 'pg';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
 import { members, memberAliases, mirrorWorldBosses, mirrorWorldSessions, mirrorWorldResults,
-  mirrorWorldResultHistory, mirrorWorldBossHistory } from '../db/schema.js';
+  mirrorWorldResultHistory, mirrorWorldBossHistory, attendanceEvidence } from '../db/schema.js';
 import { actor, conflict, handleConstraint, invalid, noStore, notFound,
   reviewerOnly, wrap, type Guards } from '../ops/common.js';
 import { estimateAverageDps, parseDamageDisplay } from './damage.js';
@@ -236,21 +236,27 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
   app.get(base+'/roster-index',wrap(async(_req,res)=>{
     const people=await db.select({
       id:members.id,characterName:members.characterName,memberStatus:members.memberStatus
-    }).from(members).orderBy(members.characterName).limit(250);
+    }).from(members).orderBy(members.characterName,members.id).limit(1001);
     const history=await db.select({memberId:memberAliases.memberId,alias:memberAliases.alias})
-      .from(memberAliases).limit(5000);
+      .from(memberAliases).orderBy(memberAliases.memberId,memberAliases.alias).limit(10001);
     const aliases=new Map<string,string[]>();
     for(const row of history)aliases.set(row.memberId,[...(aliases.get(row.memberId)??[]),row.alias]);
-    res.json({members:people.map(p=>({...p,aliases:aliases.get(p.id)??[]}))});
+    res.json({members:people.slice(0,1000).map(p=>({...p,aliases:aliases.get(p.id)??[]})),truncated:people.length>1000||history.length>10000});
   }));
 
   /** One reviewed screenshot may contain many rows. Save the whole reviewed
    * batch transactionally; a duplicate member never causes partial insertion.
    */
-  app.post(base+'/sessions/:id/results/batch',guards.csrf,wrap(async(req,res)=>{
+  const batchJson=express.json({limit:'128kb'});
+  app.post(base+'/sessions/:id/results/batch',guards.csrf,(req,res,next)=>{
+    batchJson(req,res,(error?:unknown)=>{
+      if(error){res.status((error as {status?:number}).status===413?413:400).json({error:'Invalid or oversized Mirror World batch'});return;}
+      next();
+    });
+  },wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.id);
     const schema=z.object({
-      rows:z.array(resultFields).min(1).max(50),
+      rows:z.array(resultFields).min(1).max(200),
       reviewed:z.literal(true)
     }).strict();
     const body=schema.safeParse(req.body);
@@ -276,15 +282,28 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
       res.status(422).json({error:'One or more reviewed member identities do not exist'});return;
     }
     try{
-      const result=await db.transaction(async tx=>tx.insert(mirrorWorldResults).values(
-        body.data.rows.map((row,i)=>({
-          sessionId:id.data,memberId:row.memberId,rank:row.rank,
-          damageRaw:row.damageRaw,damageEstimate:parsed[i]!.normalized,
-          approximate:parsed[i]!.approximate,
-          sourceReference:row.sourceReference,evidenceUploadId:row.evidenceUploadId,
-          reviewedBy:actor(res).id
-        }))
-      ).returning({id:mirrorWorldResults.id}));
+      const result=await db.transaction(async tx=>{
+        // Serialize reviewed batch imports for this session. Unique member index
+        // also protects against concurrent writes from the legacy manual path.
+        const [locked]=await tx.select({id:mirrorWorldSessions.id}).from(mirrorWorldSessions).where(eq(mirrorWorldSessions.id,id.data)).for('update');
+        if(!locked)return 'missing' as const;
+        const prior=await tx.select({memberId:mirrorWorldResults.memberId,rank:mirrorWorldResults.rank}).from(mirrorWorldResults).where(eq(mirrorWorldResults.sessionId,id.data));
+        const priorMembers=new Set(prior.map(r=>r.memberId)),priorRanks=new Set(prior.flatMap(r=>r.rank===null?[]:[r.rank]));
+        if(memberIds.some(m=>priorMembers.has(m))||ranks.some(r=>priorRanks.has(r)))return 'overlap' as const;
+        const evidenceIds=[...new Set(body.data.rows.flatMap(r=>r.evidenceUploadId?[r.evidenceUploadId]:[]))];
+        if(evidenceIds.length){
+          const found=await tx.select({id:attendanceEvidence.id}).from(attendanceEvidence).where(inArray(attendanceEvidence.id,evidenceIds));
+          if(found.length!==evidenceIds.length)return 'evidence' as const;
+        }
+        return tx.insert(mirrorWorldResults).values(body.data.rows.map((row,i)=>({
+          sessionId:id.data,memberId:row.memberId,rank:row.rank,damageRaw:row.damageRaw,
+          damageEstimate:parsed[i]!.normalized,approximate:parsed[i]!.approximate,
+          sourceReference:row.sourceReference,evidenceUploadId:row.evidenceUploadId,reviewedBy:actor(res).id
+        }))).returning({id:mirrorWorldResults.id});
+      });
+      if(result==='missing'){notFound(res);return;}
+      if(result==='overlap'){res.status(409).json({error:'A selected member or rank is already saved; refresh this session and resolve overlaps'});return;}
+      if(result==='evidence'){res.status(422).json({error:'Referenced screenshot evidence does not exist'});return;}
       res.status(201).json({created:result.length,ids:result.map(row=>row.id)});
     }catch(error){if(!handleConstraint(error,res))throw error;}
   }));
