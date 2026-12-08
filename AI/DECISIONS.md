@@ -279,3 +279,7 @@ Owner approved UX-02 density/alignment and sticky restoration. Move shared battl
 ## MW-UX-01 — Mirror review workspace
 
 Ready means eligible for human value review, not verified. Default spreadsheet import view is Needs attention; filters can overlap and never affect save validation. All/filtered bulk selection uses global overlap representatives and preserves existing selections, rejects former or historical-review members for bulk, and excludes saved/invalid rows. Manual identity selection remains explicit; no fuzzy auto-link, alias write or automatic membership change. Resolved rows naturally leave exception view; no forced focus jump. Historical class visuals use stored gear context only. Sticky review toolbar is static on small/short viewports.
+
+## ORG-01C — Compact raid board
+
+Owner approved compact planner cards: default name, class artwork/label and current GR; leader and non-active/eligibility warnings remain visible. Full historical stats expand independently of selection/drag; selected metric is opt-in and uses existing observed scope and coverage. Standard Main formation is Alpha/Bravo/Charlie, four five-slot parties each, 20 target members per raid. New drafts pre-create 12 empty parties; existing drafts may explicitly fill missing parties without changing names, capacities, leaders, IDs or assignments. Deviations are advisory, not new server restrictions. Sub/Reserves remain configurable; raid names are not physical lanes. Average GR uses known values only and role coverage uses assigned roles, never inferred from class.
