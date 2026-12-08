@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {rankSession} from './mirror/rankings.js';
+import {filterMirrorRows,defaultFilters,validGRRange} from '../../../src/lib/mirror-leaderboard.ts';
+const row=(memberId:string,damageEstimate:string,gearScore:number|null=100,job:string|null='Sniper',marked=false,support=false)=>({memberId,characterName:memberId,rank:null,damageEstimate,gearContext:{gearScore,job},marked,support});
+test('Ranks isolate exact class, whales, missing GR and ties; supports retain descriptive ranks',()=>{
+ const rows=[row('a','1000',100),row('b','1000',100),row('c','1200',200,'Creator',false,true),row('w','9999',100,'Sniper',true),row('u','900',null,null),row('z','0',100)];
+ const non=rankSession(rows,true);
+ assert.deepEqual(non.get('a')?.damage.guild,{rank:2,known:5,entries:5});
+ assert.deepEqual(non.get('a')?.cp.guild,{rank:1,known:4,entries:5});
+ assert.deepEqual(non.get('a')?.cp.class,{rank:1,known:3,entries:3});
+ assert.equal(non.get('w')?.damage.guild.rank,null);
+ assert.equal(non.get('u')?.damage.class,null);
+ assert.equal(non.get('u')?.cp.guild.rank,null);
+ assert.equal(non.get('z')?.cp.guild.rank,null);
+ assert.equal(non.get('c')?.damage.guild.rank,1);
+ assert.equal(rankSession(rows,false).get('a')?.damage.guild.rank,3);
+});
+test('CP uses exact ratios even when display rounding ties; filter never changes original pool',()=>{
+ const rows=[row('a','100000000000000000000001',100),row('b','100000000000000000000000',100),row('c','1000',null),row('d','1000',100,'Creator',true,true)];
+ assert.equal(rankSession(rows,false).get('a')?.cp.guild.rank,1);
+ assert.equal(rankSession(rows,false).get('b')?.cp.guild.rank,2);
+ assert.deepEqual(filterMirrorRows(rows,{...defaultFilters,sort:'cp'},true).map(r=>r.memberId),['a','b','d','c']);
+ assert.deepEqual(filterMirrorRows(rows,{...defaultFilters,job:'job:Creator',whales:'only',support:'only'},true).map(r=>r.memberId),['d']);
+ assert.deepEqual(filterMirrorRows(rows,{...defaultFilters,grMin:'100',grMax:'100'},true).map(r=>r.memberId),['a','b','d']);
+ assert.deepEqual(filterMirrorRows(rows,{...defaultFilters,knownGR:'unknown'},true).map(r=>r.memberId),['c']);
+ assert.equal(validGRRange({...defaultFilters,grMin:'200',grMax:'100'}),false);
+ assert.equal(filterMirrorRows(rows,{...defaultFilters,grMin:'-1'},true).length,0);
+ assert.equal(rows.length,4);
+});

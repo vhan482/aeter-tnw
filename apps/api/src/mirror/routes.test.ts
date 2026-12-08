@@ -115,6 +115,9 @@ test('Mirror World: boss/session, human-reviewed leaderboard, privacy and audite
       assert.equal(detail.body.results.length,3);
       assert.equal(detail.body.benchmarkPolicy.version,0);
       assert.equal(detail.body.results[0].nonWhaleEvaluation.status,'unknown');
+      assert.deepEqual(detail.body.results[0].allRanks.damage.guild,{rank:1,known:3,entries:3});
+      assert.equal(detail.body.results[0].allRanks.cp.guild.rank,null);
+      assert.equal(detail.body.results[0].allRanks.damage.class,null);
       const rules={version:0,policy:{grRange:20,minPeers:3,supportClasses:['Mage'],overrides:[{memberId:member.id,role:'support'}]}};
       await request(app).put(root+'/benchmark-policy').send(rules).expect(401);
       await clerk.put(root+'/benchmark-policy').set('Origin',origin).send(rules).expect(403);

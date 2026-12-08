@@ -9,6 +9,7 @@ import { actor, conflict, handleConstraint, invalid, noStore, notFound,
   reviewerOnly, wrap, type Guards } from '../ops/common.js';
 import { estimateAverageDps, estimateCharacterPower, parseDamageDisplay } from './damage.js';
 import {defaultPolicy,evaluateSession,isSupport} from './benchmarks.js';
+import {rankSession} from './rankings.js';
 import {loadGearContexts} from './gear-context.js';
 import { buildMirrorTrends } from './insights.js';
 import {bossPresets,planBossPreset} from './boss-presets.js';
@@ -264,7 +265,8 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
       characterPower:estimateCharacterPower(result.damageEstimate,result.gearContext?.gearScore)
     }));
     const all=truncated?null:evaluateSession(results,policy,false),nonWhale=truncated?null:evaluateSession(results,policy,true);
-    res.json({session,truncated,benchmarkPolicy:{version:savedPolicy?.version??0,policy},results:results.map(r=>({...r,support:isSupport(r,policy),allEvaluation:all?.get(r.memberId)??null,nonWhaleEvaluation:nonWhale?.get(r.memberId)??null}))});
+    const allRanks=truncated?null:rankSession(results,false),nonWhaleRanks=truncated?null:rankSession(results,true);
+    res.json({session,truncated,benchmarkPolicy:{version:savedPolicy?.version??0,policy},results:results.map(r=>({...r,support:isSupport(r,policy),allEvaluation:all?.get(r.memberId)??null,nonWhaleEvaluation:nonWhale?.get(r.memberId)??null,allRanks:allRanks?.get(r.memberId)??null,nonWhaleRanks:nonWhaleRanks?.get(r.memberId)??null}))});
   }));
 
 
