@@ -4,9 +4,11 @@ import {and,asc,desc,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import type {NodePgDatabase} from 'drizzle-orm/node-postgres';
 import {z} from 'zod';
-import {members,memberAliases,memberWorkbookImports,mirrorWorldSessions,mirrorWorldBosses,mirrorWorldResults,rosterPlans,rosterParties,rosterAssignments,rosterPlanHistory} from '../db/schema.js';
+import {members,memberAliases,memberWorkbookImports,mirrorWorldSessions,mirrorWorldBosses,mirrorWorldResults,leagueMatches,leagueWorkbookImports,leaguePlayerTabResults,rosterPlans,rosterParties,rosterAssignments,rosterPlanHistory} from '../db/schema.js';
 import {actor,conflict,handleConstraint,invalid,noStore,notFound,reviewerOnly,wrap,type Guards} from '../ops/common.js';
 import {planRegistrySync} from '../roster/snapshot-sync.js';
+import {workbookPlannerStats,screenshotPlannerStats,type FieldStats} from './league-intelligence.js';
+import type {LeagueTabRow} from '../league/metrics.js';
 import {estimateCharacterPower} from '../mirror/damage.js';
 import {planInput,planIssues,isCurrentMember,type PlanInput} from './validation.js';
 
@@ -27,21 +29,37 @@ export function registerPlannerRoutes(app:Express,pool:pg.Pool,guards:Guards){
    res.json({plans:plans.slice(0,100),truncated:plans.length>100});
  }));
  app.get(base+'/member-pool',wrap(async(req,res)=>{
-   const q=z.object({sessionId:uuid.optional()}).strict().safeParse(req.query);if(!q.success){invalid(res);return;}
+   const q=z.object({sessionId:uuid.optional(),matchId:uuid.optional()}).strict().safeParse(req.query);if(!q.success){invalid(res);return;}
    const people=await db.select({id:members.id,characterName:members.characterName,jobClass:members.jobClass,combatRole:members.combatRole,memberStatus:members.memberStatus}).from(members).orderBy(asc(members.characterName),asc(members.id)).limit(1001);
    const aliases=await db.select({memberId:memberAliases.memberId,alias:memberAliases.alias}).from(memberAliases).limit(10001);
    const [snapshot]=await db.select({id:memberWorkbookImports.id,capturedAt:memberWorkbookImports.capturedAt,createdAt:memberWorkbookImports.createdAt,rows:memberWorkbookImports.rows}).from(memberWorkbookImports).orderBy(desc(sql`coalesce(${memberWorkbookImports.capturedAt},${memberWorkbookImports.createdAt})`),desc(memberWorkbookImports.createdAt),desc(memberWorkbookImports.id)).limit(1);
    const complete=people.length<=1000&&aliases.length<=10000;
    const observed=new Map(snapshot&&complete?planRegistrySync(snapshot.rows,people,aliases).flatMap(e=>e.state==='matched'&&e.memberId?[[e.memberId,e.row] as const]:[]):[]);
+   const matches=await db.select({id:leagueMatches.id,opponentGuild:leagueMatches.opponentGuild,occurredAt:leagueMatches.occurredAt,result:leagueMatches.result}).from(leagueMatches).where(sql`exists (select 1 from ${leagueWorkbookImports} where ${leagueWorkbookImports.matchId}=${leagueMatches.id}) or exists (select 1 from ${leaguePlayerTabResults} where ${leaguePlayerTabResults.matchId}=${leagueMatches.id})`).orderBy(desc(leagueMatches.occurredAt),desc(leagueMatches.id)).limit(100);
+   const match=q.data.matchId?matches.find(m=>m.id===q.data.matchId):matches[0];
+   if(q.data.matchId&&!match){notFound(res);return;}
+   let league=new Map<string,FieldStats[]>(),leagueSource:'WORKBOOK'|'SCREENSHOT'|null=null,leagueTruncated=false;
+   if(match){
+     const [workbook]=await db.select({rows:leagueWorkbookImports.rows}).from(leagueWorkbookImports).where(eq(leagueWorkbookImports.matchId,match.id)).limit(1);
+     if(workbook){
+       leagueSource='WORKBOOK';
+       if(complete)league=workbookPlannerStats(workbook.rows,people,aliases);
+     }else{
+       leagueSource='SCREENSHOT';
+       const observations=await db.select({observation:leaguePlayerTabResults,characterName:members.characterName}).from(leaguePlayerTabResults).innerJoin(members,eq(leaguePlayerTabResults.memberId,members.id)).where(eq(leaguePlayerTabResults.matchId,match.id)).limit(3001);
+       leagueTruncated=observations.length>3000;
+       if(!leagueTruncated)league=screenshotPlannerStats(observations.map(({observation:o,characterName})=>({...o,characterName,battlefield:o.battlefield as LeagueTabRow['battlefield'],tab:o.tab as LeagueTabRow['tab']})));
+     }
+   }
    const sessions=await db.select({id:mirrorWorldSessions.id,boss:mirrorWorldBosses.name,startsAt:mirrorWorldSessions.startsAt}).from(mirrorWorldSessions).innerJoin(mirrorWorldBosses,eq(mirrorWorldSessions.bossId,mirrorWorldBosses.id)).where(isNull(mirrorWorldSessions.archivedAt)).orderBy(desc(mirrorWorldSessions.startsAt),desc(mirrorWorldSessions.id)).limit(100);
-   const session=q.data.sessionId?sessions.find(s=>s.id===q.data.sessionId):sessions[0];
+   const session=q.data.sessionId?sessions.find(s=>s.id===q.data.sessionId):undefined;
    if(q.data.sessionId&&!session){notFound(res);return;}
    const results=session?await db.select({memberId:mirrorWorldResults.memberId,damageRaw:mirrorWorldResults.damageRaw,damageEstimate:mirrorWorldResults.damageEstimate,gearContext:mirrorWorldResults.gearContext}).from(mirrorWorldResults).where(eq(mirrorWorldResults.sessionId,session.id)).limit(1001):[];
    const byId=new Map(results.map(r=>[r.memberId,r]));
    res.json({members:people.slice(0,1000).map(p=>{
      const o=observed.get(p.id),r=byId.get(p.id),gr=o?.gearScore;
-     return {...p,jobClass:o?.job??p.jobClass,gr:gr!=null&&Number.isSafeInteger(gr)&&gr>0?gr:null,cp:r?estimateCharacterPower(r.damageEstimate,r.gearContext?.gearScore):null,cpGr:r?.gearContext?.gearScore??null,cpClass:r?.gearContext?.job??null,damageRaw:r?.damageRaw??null};
-   }),snapshot:snapshot?{id:snapshot.id,capturedAt:snapshot.capturedAt,createdAt:snapshot.createdAt}:null,sessions,session:session??null,truncated:!complete||results.length>1000});
+     return {...p,jobClass:o?.job??p.jobClass,league:league.get(p.id)??[],gr:gr!=null&&Number.isSafeInteger(gr)&&gr>0?gr:null,cp:r?estimateCharacterPower(r.damageEstimate,r.gearContext?.gearScore):null,cpGr:r?.gearContext?.gearScore??null,cpClass:r?.gearContext?.job??null,damageRaw:r?.damageRaw??null};
+   }),snapshot:snapshot?{id:snapshot.id,capturedAt:snapshot.capturedAt,createdAt:snapshot.createdAt}:null,matches,match:match??null,leagueSource,leagueTruncated,sessions,session:session??null,truncated:!complete||results.length>1000});
  }));
  async function formation(reader:Reader,plan:typeof rosterPlans.$inferSelect){
    const parties=await reader.select().from(rosterParties).where(eq(rosterParties.planId,plan.id)).orderBy(asc(rosterParties.ordinal));
