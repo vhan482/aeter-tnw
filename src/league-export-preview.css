@@ -253,3 +253,29 @@
 .league-duel-values>div:first-child .league-duel-track{justify-content:flex-end}
 .league-duel-track i{display:block;height:100%;background:var(--guild-accent);border-radius:3px}
 @media(max-width:650px){.league-duel-heading{gap:6px}.league-duel-heading>div{padding:8px}.league-duel-heading>div>strong{font-size:20px}.league-duel-values{gap:8px}.league-duel-values strong{font-size:12px}.league-guild-comparison .roster-card-title{flex-wrap:wrap}}
+
+/* Match-level sticky navigation stays in normal flow and never covers the import form. */
+.league-dashboard .league-analysis-region{align-items:start}
+.league-dashboard .league-sticky-controls{align-self:start;margin:0;min-width:0}
+.league-dashboard .league-sticky-controls[data-pinned="false"]{position:static;box-shadow:none}
+.league-dashboard .league-pin-toggle[aria-pressed="true"]{border-color:#c5a875;color:#f0dfbd}
+.league-dashboard .league-analysis-quick-stats{flex-wrap:wrap;overflow-wrap:anywhere}
+.league-dashboard .league-guild-comparison{gap:8px;padding:16px}
+.league-dashboard .league-guild-comparison .roster-card-title{margin-bottom:4px;align-items:center}
+.league-dashboard .league-duel-heading>div{padding:9px 12px}
+.league-dashboard .league-duel-metric{padding:5px 0;gap:4px}
+.league-dashboard .league-guild-comparison>.roster-note{margin:0;padding:4px 0}
+.league-export-preview .league-notable-list li[data-guild-side]{padding:7px 8px;border-inline-start:2px solid var(--guild-accent);align-items:start;min-width:0;border-radius:0}
+.league-export-preview .league-notable-list li[data-guild-side] .league-notable-rank{color:var(--guild-accent)}
+.league-export-preview .league-notable-list li strong{white-space:nowrap;line-height:1.4}
+.league-export-preview .league-notable-list li .league-notable-name{line-height:1.4}
+.league-export-preview .league-notable-list li:first-child{border-start-end-radius:4px}
+.league-export-preview .league-notable-list li:last-child{border-end-end-radius:4px}
+.league-dashboard .league-notable-controls{grid-template-columns:minmax(120px,1fr) minmax(120px,1fr) minmax(210px,auto) minmax(210px,auto);align-items:end;gap:10px}
+.league-dashboard .league-notable-controls :is(select,button){min-height:36px;box-sizing:border-box}
+.league-dashboard .league-notable-controls .league-notable-whales{min-height:36px;align-items:center;justify-content:flex-end}
+.league-dashboard .league-notable-whales .roster-check{align-items:center;gap:6px;margin:0}
+.league-dashboard .league-notable-whales input{margin:0}
+.league-dashboard .league-notable-field .member-performance-tabs{gap:4px}
+@media(max-width:1100px){.league-dashboard .league-notable-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.league-dashboard .league-notable-whales{justify-content:flex-start}}
+@media(max-width:580px){.league-dashboard .league-notable-controls{grid-template-columns:minmax(0,1fr)}.league-dashboard .league-notable-whales{grid-column:auto}.league-dashboard .league-sticky-main{flex-wrap:wrap}.league-dashboard .league-sticky-settings-body{max-width:calc(100vw - 48px)}}
