@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {randomUUID} from 'node:crypto';
+import pg from 'pg';
+import request from 'supertest';
+import {drizzle} from 'drizzle-orm/node-postgres';
+import {eq,inArray} from 'drizzle-orm';
+import {createApp} from './app.js';
+import {loadConfig} from './config.js';
+import {hashPassword} from './auth/password.js';
+import {members,officerAccounts,officerSessions,officerAudit,rosterPlans,rosterParties,rosterAssignments,rosterPlanHistory} from './db/schema.js';
+const url=process.env.AUTH_TEST_DATABASE_URL;
+test('strategic roster: authenticated drafts, database uniqueness, stale version, departure and archival', {skip:!url},async()=>{
+ const pool=new pg.Pool({connectionString:url!,max:3}),db=drizzle(pool);
+ const config=loadConfig({DATABASE_URL:url!,NODE_ENV:'test',APP_ORIGIN:'http://127.0.0.1:5173'}),app=createApp(pool,config),origin=config.APP_ORIGIN;
+ const leader=request.agent(app),officer=request.agent(app),clerk=request.agent(app),base='/api/management/roster-plans';
+ const a=randomUUID(),b=randomUUID(),p=randomUUID(),q=randomUUID(),password='fixture-only-planner-password-2026';
+ const users=[{id:randomUUID(),username:'planner-leader',role:'GUILD_LEADER'},{id:randomUUID(),username:'planner-officer',role:'OFFICER'},{id:randomUUID(),username:'planner-clerk',role:'CLERK'}];
+ let planId:string|undefined;
+ try{
+   await db.insert(members).values([{id:a,characterName:'Planner fixture active',memberStatus:'ACTIVE'},{id:b,characterName:'Planner fixture departed',memberStatus:'LEFT'}]);
+   const passwordHash=await hashPassword(password);
+   await db.insert(officerAccounts).values(users.map(u=>({...u,displayName:u.username,passwordHash,mustChangePassword:false})));
+   for(const [i,agent] of [leader,officer,clerk].entries())await agent.post('/api/auth/login').set('Origin',origin).send({username:users[i].username,password}).expect(200);
+   const party={id:p,name:'Fixture party',field:'MAIN',raid:'Alpha',capacity:5,memberIds:[a],leaderId:a};
+   const draft={name:'Fixture plan',eventOn:'2026-12-08',mainCapacity:60,subCapacity:90,parties:[party]};
+   await request(app).get(base).expect(401);
+   await officer.post(base).send(draft).expect(403);
+   await clerk.post(base).set('Origin',origin).send(draft).expect(403);
+   await officer.post(base).set('Origin',origin).send({...draft,parties:[{...party,memberIds:[b],leaderId:null}]}).expect(422);
+   await officer.post(base).set('Origin',origin).send({...draft,parties:[party,{...party,id:q}]}).expect(422);
+   const created=await officer.post(base).set('Origin',origin).send(draft).expect(201);
+   planId=created.body.plan.id as string;
+   const path=base+'/'+planId;
+   const detail=await clerk.get(path).expect(200);
+   assert.deepEqual(detail.body.plan.parties,[party]);
+   await leader.put(path).set('Origin',origin).send({...draft,version:99}).expect(409);
+   const moved={...draft,parties:[{...party,id:q,field:'SUB',raid:null}]};
+   const updated=await leader.put(path).set('Origin',origin).send({...moved,version:1}).expect(200);
+   assert.equal(updated.body.plan.version,2);
+   assert.deepEqual((await clerk.get(path).expect(200)).body.plan.parties,moved.parties);
+   await assert.rejects(db.insert(rosterAssignments).values({planId,partyId:q,memberId:a,ordinal:1}));
+   await db.update(members).set({memberStatus:'LEFT'}).where(eq(members.id,a));
+   await leader.put(path).set('Origin',origin).send({...moved,version:2}).expect(422);
+   assert.equal((await leader.get(path).expect(200)).body.plan.version,2);
+   const removal={version:2,reason:'Confirmed fixture archive',confirmed:true};
+   await officer.delete(path).set('Origin',origin).send(removal).expect(403);
+   await leader.delete(path).set('Origin',origin).send({...removal,version:1}).expect(409);
+   await leader.delete(path).set('Origin',origin).send(removal).expect(204);
+   await leader.get(path).expect(404);
+   assert.equal((await db.select().from(rosterAssignments).where(eq(rosterAssignments.planId,planId))).length,1);
+   assert.equal((await db.select().from(rosterPlanHistory).where(eq(rosterPlanHistory.planId,planId))).length,3);
+ }finally{
+   if(planId){await db.delete(rosterPlanHistory).where(eq(rosterPlanHistory.planId,planId));await db.delete(rosterAssignments).where(eq(rosterAssignments.planId,planId));await db.delete(rosterParties).where(eq(rosterParties.planId,planId));await db.delete(rosterPlans).where(eq(rosterPlans.id,planId));}
+   const ids=users.map(u=>u.id);
+   await db.delete(officerSessions).where(inArray(officerSessions.officerId,ids));
+   await db.delete(officerAudit).where(inArray(officerAudit.actorId,ids));
+   await db.delete(officerAccounts).where(inArray(officerAccounts.id,ids));await db.delete(members).where(inArray(members.id,[a,b]));await pool.end();
+ }
+});
