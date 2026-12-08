@@ -163,7 +163,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
     try{
       const data=await fetchRegistry();
       if(data.total>data.members.length)throw Error('Current roster is incomplete; reload before exporting.');
-      const current=data.members.filter(m=>!isFormer(m.memberStatus));
+      const current=data.members.filter(m=>!isFormer(m.memberStatus)&&m.memberStatus in membershipLabels);
       const quote=(s:string)=>'"'+(/^[\s]*[=+\-@]|^[\t\r\n']/.test(s)?"'"+s:s).replaceAll('"','""')+'"';
       const cells=[['Player','Class','Combat Role','Guild Rank','Membership','Joined On'],...current.map(m=>[m.characterName,m.jobClass??'',m.combatRole??'',m.guildRole??'',labels[m.memberStatus]??m.memberStatus,m.joinedOn??''])];
       const url=URL.createObjectURL(new Blob(['\uFEFF'+cells.map(row=>row.map(quote).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
@@ -266,7 +266,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
             <label className="roster-field">Class<select value={filters.job} onChange={e=>changeFilter('job',e.target.value)}><option value="">All classes</option>{filterOptions.job.map(value=><option key={value} value={value}>{value===unknownFilter?'Unknown class':value.slice(6)}</option>)}</select></label>
             <label className="roster-field">Sort by<select value={filters.sort} onChange={e=>changeFilter('sort',e.target.value)}><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="gr-desc">Highest GR</option><option value="gr-asc">Lowest GR</option></select></label>
           </div>
-          <button type="button" aria-expanded={advanced} aria-controls="registry-advanced" onClick={()=>setAdvanced(v=>!v)}>{advanced?'Hide additional filters':'More filters'}{filters.role||filters.position||filters.status||filters.score||filters.whale||filters.snapshotOnly?' · Active':''}</button>
+          <button type="button" aria-expanded={advanced} aria-controls="registry-advanced" onClick={()=>setAdvanced(v=>!v)}>{advanced?'Hide additional filters':'More filters'}{filters.role||filters.position||filters.status!=='current'||filters.score||filters.whale||filters.snapshotOnly?' · Active':''}</button>
           <div id="registry-advanced" hidden={!advanced} className="registry-advanced">
             {(['role','position'] as const).map(field=><label key={field} className="roster-field">{field==='role'?'Combat role':'Guild position'}<select value={filters[field]} onChange={e=>changeFilter(field,e.target.value)}><option value="">All</option>{filterOptions[field].map(value=><option key={value} value={value}>{value===unknownFilter?'Unknown / unassigned':value.slice(6)}</option>)}</select></label>)}
             <label className="roster-field">Status<select value={filters.status} onChange={e=>changeFilter('status',e.target.value)}><option value="current">Current members</option><option value="former">Former members</option><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
