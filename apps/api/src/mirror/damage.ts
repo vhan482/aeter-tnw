@@ -33,3 +33,9 @@ export function estimateAverageDps(damage: string, durationSeconds: number): str
   const frac = (hundredths % 100n).toString().padStart(2, '0');
   return `${whole}.${frac}`;
 }
+
+/** CP = accumulated boss damage per point of observed GR; exact decimal text. */
+export function estimateCharacterPower(damage:string,gearScore:number|null|undefined):string|null{
+ if(gearScore==null||!Number.isSafeInteger(gearScore)||gearScore<=0)return null;
+ return estimateAverageDps(damage,gearScore);
+}

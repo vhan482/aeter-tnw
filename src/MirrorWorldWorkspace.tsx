@@ -13,6 +13,7 @@ type Member={id:string;characterName:string};
 type Result={
   id:string;memberId:string;characterName:string;rank:number|null;damageRaw:string;
   damageEstimate:string;approximate:boolean;averageDpsEstimate:string;
+  characterPower?:string|null;gearContext?:{snapshotId:string|null;capturedAt:string|null;sourceRow:number|null;sourcePlayer:string|null;gearScore:number|null;job:string|null;reason:string|null}|null;
   sourceReference:string;evidenceUploadId:string|null;version:number;reviewedAt:string;
 };
 type Detail={session:Session;results:Result[]};
@@ -32,6 +33,7 @@ async function api<T>(path:string,init:RequestInit={},onExpired?:()=>void):Promi
 }
 const empty={memberId:'',rank:'',damageRaw:'',sourceReference:'',reviewed:false,reason:''};
 function formatDamage(value:string){try{return BigInt(value).toLocaleString('en-US');}catch{return value;}}
+function formatDecimal(value:string|null|undefined){if(value==null)return '—';const [whole,fraction]=value.split('.');return formatDamage(whole)+(fraction?'.'+fraction:'');}
 function dateLabel(instant:string){return new Date(instant).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'});}
 
 export function MirrorWorldView({officer,onExpired}:Context){
@@ -173,20 +175,10 @@ export function MirrorWorldView({officer,onExpired}:Context){
     {detail?.session.id===selected&&detail.session.bossId===viewBoss&&<section className="roster-card">
         <h2>Damage leaderboard</h2><p>Reviewed results for the selected session.</p>
         {!detail.results.length&&<p className="roster-note">No reviewed results yet. Missing ranks are not zero scores.</p>}
-        <div className="mirror-results">
-          {detail.results.map(r=><div key={r.id} className="mirror-result">
-            <div><strong>{r.rank===null?'—':`#${r.rank}`} · {r.characterName}</strong>
-              <small>{r.approximate?'Approximate rounded screenshot total':'Displayed total'}</small></div>
-            <div className="mirror-numbers">
-              <strong>{r.damageRaw}</strong><span>≈ {formatDamage(r.damageEstimate)} damage</span>
-              <details><summary>Result details</summary><small>{r.sourceReference} · version {r.version}</small><span>≈ {r.averageDpsEstimate} average DPS</span>
-              {r.evidenceUploadId&&<a target="_blank" rel="noopener noreferrer"
-                href={'/api/management/attendance/evidence/'+r.evidenceUploadId+'/file'}>
-                View private screenshot (7-day window)</a>}</details>
-              <button type="button" disabled={busy||importBusy} onClick={()=>editResult(r)}>Correct</button>
-            </div>
-          </div>)}
-        </div>
+        <p className="roster-note">GR available for {detail.results.filter(r=>r.gearContext?.gearScore!=null).length}/{detail.results.length} reviewed players. CP = damage ÷ session GR. Average DPS uses the recorded session duration; standard duration is 600 seconds. Historical GR is a dated observation, not a live equipment reading.</p>
+        <div className="roster-table-wrap"><table className="mirror-performance-table"><thead><tr><th>Rank</th><th>Player</th><th>Class</th><th>GR</th><th>Total damage</th><th>Avg. DPS</th><th>Character Power</th><th>Details</th></tr></thead><tbody>
+          {detail.results.map(r=><tr key={r.id}><td>{r.rank??'—'}</td><th scope="row">{r.characterName}</th><td>{r.gearContext?.job??'—'}</td><td>{r.gearContext?.gearScore?.toLocaleString('en-US')??'—'}</td><td><strong>{r.damageRaw}</strong><small>{r.approximate?'≈ ':''}{formatDamage(r.damageEstimate)}</small></td><td>{formatDecimal(r.averageDpsEstimate)}</td><td><strong>{formatDecimal(r.characterPower)}</strong></td><td><details><summary>Source & correction</summary><small>{r.sourceReference} · version {r.version}</small>{r.gearContext?.capturedAt&&<small>Dossier: {dateLabel(r.gearContext.capturedAt)} (Manila) · {r.gearContext.snapshotId}{r.gearContext.sourceRow?' · row '+r.gearContext.sourceRow:''}</small>}<small>{r.gearContext?r.gearContext.reason??'Dated exact-name observation saved with result':'Historical GR/class not captured (legacy result)'}</small>{r.evidenceUploadId&&<a target="_blank" rel="noopener noreferrer" href={'/api/management/attendance/evidence/'+r.evidenceUploadId+'/file'}>View private screenshot (7-day window)</a>}<button type="button" disabled={busy||importBusy} onClick={()=>editResult(r)}>Correct</button></details></td></tr>)}
+        </tbody></table></div>
       </section>}
     <details className="roster-card officer-secondary"><summary>Historical performance & boss information</summary>
 <MirrorBossInsights bosses={bosses} members={members}

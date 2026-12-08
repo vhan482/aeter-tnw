@@ -1,3 +1,4 @@
+import type {GearContext} from '../mirror/gear-context.js';
 import type {MemberExportRow,Resolution} from '../roster/workbook.js';
 import type {ExportRow} from '../league/workbook.js';
 import { customType, boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
@@ -236,7 +237,7 @@ export const mirrorWorldSessions = pgTable('mirror_world_sessions', {
   id: uuid('id').primaryKey().defaultRandom(),
   bossId: uuid('boss_id').notNull().references(() => mirrorWorldBosses.id, { onDelete: 'restrict' }),
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
-  durationSeconds: integer('duration_seconds').notNull().default(900),
+  durationSeconds: integer('duration_seconds').notNull().default(600),
   rotation: varchar('rotation', { length: 80 }),
   createdBy: uuid('created_by').references(() => officerAccounts.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
@@ -249,6 +250,7 @@ export const mirrorWorldResults = pgTable('mirror_world_results', {
   rank: integer('rank'),
   damageRaw: varchar('damage_raw', { length: 32 }).notNull(),
   damageEstimate: numeric('damage_estimate', { precision: 24, scale: 0 }).notNull(),
+  gearContext: jsonb('gear_context').$type<GearContext>(), // frozen Dossier observation; NULL = legacy result
   approximate: boolean('approximate').notNull(),
   sourceReference: varchar('source_reference', { length: 255 }).notNull(),
   evidenceUploadId: uuid('evidence_upload_id').references(() => attendanceEvidence.id, { onDelete: 'restrict' }),
