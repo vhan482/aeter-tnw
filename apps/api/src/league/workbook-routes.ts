@@ -13,6 +13,7 @@ import {leagueWorkbookImports as imports,leagueMatches,officerAccounts,leagueWha
 import {actor,invalid,notFound,wrap,handleConstraint,type Guards} from '../ops/common.js';
 import {parseWorkbook,resolveAnomalies,MAX_ANOMALIES,MAX_WORKBOOK_BYTES} from './workbook.js';
 
+import {opponentDossier} from './opponent-dossier.js';
 import {memberMatchEntries} from './member-performance.js';
 const base='/api/management/league';
 const uuid=z.string().uuid();
@@ -36,6 +37,29 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
       .leftJoin(officerAccounts,eq(imports.uploadedBy,officerAccounts.id))
       .orderBy(desc(leagueMatches.occurredAt),desc(imports.id)).limit(51).offset(paging.data.offset);
     res.json({workbooks:records.slice(0,50),hasMore:records.length>50});
+  }));
+  // Bounded historical scouting; no source file bytes or internal member records.
+  app.get(base+'/opponents',wrap(async(req,res)=>{
+    const query=z.object({offset:z.coerce.number().int().min(0).max(100000).default(0)}).strict().safeParse(req.query);
+    if(!query.success){invalid(res);return;}
+    const records=await db.select({guild:leagueMatches.opponentGuild,count:sql<number>`count(*)::int`,lastSeen:sql<string>`max(${leagueMatches.occurredAt})::text`})
+      .from(imports).innerJoin(leagueMatches,eq(imports.matchId,leagueMatches.id))
+      .where(sql`${leagueMatches.opponentGuild} <> 'Aeternum'`)
+      .groupBy(leagueMatches.opponentGuild).orderBy(desc(sql`max(${leagueMatches.occurredAt})`),leagueMatches.opponentGuild).limit(51).offset(query.data.offset);
+    res.json({opponents:records.slice(0,50),hasMore:records.length>50});
+  }));
+  app.get(base+'/opponent-dossier',wrap(async(req,res)=>{
+    const query=z.object({guild:z.string().min(1).max(128),limit:z.coerce.number().int().min(1).max(20).default(20)}).strict().safeParse(req.query);
+    if(!query.success||query.data.guild==='Aeternum'){invalid(res);return;}
+    const {guild,limit}=query.data;
+    const records=await db.select({id:imports.id,matchId:imports.matchId,occurredAt:leagueMatches.occurredAt,stage:leagueMatches.stage,result:leagueMatches.result,rows:imports.rows})
+      .from(imports).innerJoin(leagueMatches,eq(imports.matchId,leagueMatches.id))
+      .where(eq(leagueMatches.opponentGuild,guild)).orderBy(desc(leagueMatches.occurredAt),desc(imports.id)).limit(limit+1);
+    if(!records.length){notFound(res);return;}
+    const selected=records.slice(0,limit);
+    // Legacy metadata may differ in Unicode normalization. Require exact workbook guild
+    // after NFC normalization; never classify unrelated source rows as opponents.
+    res.json({guild,truncated:records.length>limit,...opponentDossier(selected,guild.normalize('NFC'))});
   }));
   // Read-only profile history. Match exact current canonical name and own guild only.
   // Limit matching workbooks, not unrelated uploads; never transfer raw files.
