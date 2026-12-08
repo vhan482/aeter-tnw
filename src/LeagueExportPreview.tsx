@@ -83,7 +83,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
     return ()=>{cancelled=true;};
   },[offset,historyVersion,onExpired]);
   async function openSaved(id:string){
-    autoOpened.current=true;setAnalysisOpen(false);
+    autoOpened.current=true;setAnalysisOpen(false);setAnalysisTab('lineup');
     setBusy(true);setError('');setRows([]);setSource(null);setSaved(null);setFileName('');setReviewed(false);setAnomaliesConfirmed(false);setRowPage(0);
     try{
       const {workbook}=await request<{workbook:Saved&{rows:ExportRow[]}}>('/workbooks/'+id);
@@ -116,6 +116,9 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const [field,setField]=useState<ExportBattlefield|'ALL'>('MAIN');
+  const [notableField,setNotableField]=useState<ExportBattlefield>('MAIN');
+  const [analysisTab,setAnalysisTab]=useState<'lineup'|'class'|'players'>('lineup');
+  function chooseField(value:ExportBattlefield|'ALL'){setField(value);if(value!=='ALL')setNotableField(value);}
   const [mode,setMode]=useState<'count'|'share'>('count');
   const [sort,setSort]=useState('difference');
   const [hidden,setHidden]=useState<string[]>([]);
@@ -147,8 +150,8 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
     setSort('custom');setCustom(old=>{const a=[...old],i=a.indexOf(job),j=i+step;if(i>=0&&j>=0&&j<a.length)[a[i],a[j]]=[a[j],a[i]];return a;});
   }
   return <div className="league-export-preview league-dashboard">
-    <section className="roster-card league-dashboard-history" aria-label="Choose a saved match">
-      <div className="roster-card-title"><div><h2>Match history</h2><p>Choose a battle to see its highlights and performance.</p></div><button type="button" disabled={busy||saving||historyLoading} onClick={()=>setHistoryVersion(v=>v+1)}>Refresh</button></div>
+    <section className="league-dashboard-history" aria-label="Choose a saved match">
+      <div className="roster-card-title"><div><h2>Choose a battle</h2></div><button type="button" disabled={busy||saving||historyLoading} onClick={()=>setHistoryVersion(v=>v+1)}>Refresh</button></div>
       {historyError&&<p role="alert" className="phase-error">{historyError}</p>}
       {historyLoading&&<p role="status" className="roster-note">Loading match history…</p>}
       <div className="league-dashboard-match-controls">
@@ -194,19 +197,20 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
         <div className="league-export-controls"><button type="button" disabled={rowPage===0} onClick={()=>setRowPage(v=>v-1)}>Previous rows</button><span>{rowPage*50+1}–{Math.min(rows.length,(rowPage+1)*50)} of {rows.length}</span><button type="button" disabled={(rowPage+1)*50>=rows.length} onClick={()=>setRowPage(v=>v+1)}>Next rows</button></div>
       </details>
             </>}
-            {!saved&&<p className="roster-note">Review source rows in the upload panel above before saving.</p>}
+            {!saved&&<p className="roster-note">Review source rows in the import panel below before saving.</p>}
           </details>
         </div>
       </section>
       {saved&&<div className="league-dashboard-counts">{(['MAIN','SUB'] as const).map(f=>{const counts=lineup(rows,f,opponent).totals;return <div key={f}><small>{f==='MAIN'?'Main battlefield':'Sub battlefield'}</small><strong>{counts[0]} <span>vs</span> {counts[1]}</strong><small>Aeternum / {opponent}</small></div>;})}</div>}
-      {saved&&<LeagueNotableMentions key={saved.id} rows={rows} opponent={opponent} field={field==='ALL'?'MAIN':field} onField={setField} whaleKeys={whaleReady?whaleState.keys:new Set<string>()} whaleReady={whaleReady} whaleError={whaleState.id===savedId?whaleState.error:''} onReloadWhales={()=>setWhaleReload(v=>v+1)}/>}
+      {saved&&field==='ALL'&&<p className="roster-note">Notable Mentions shows {notableField==='MAIN'?'Main':'Sub'} only. Detailed analysis is set to Combined (battlefield entries, not unique players).</p>}
+      {saved&&<LeagueNotableMentions key={saved.id} rows={rows} opponent={opponent} field={notableField} onField={chooseField} whaleKeys={whaleReady?whaleState.keys:new Set<string>()} whaleReady={whaleReady} whaleError={whaleState.id===savedId?whaleState.error:''} onReloadWhales={()=>setWhaleReload(v=>v+1)}/>}
       <div className="league-dashboard-detail-toggle"><div><strong>Detailed battle analysis</strong><small>Compare class lineups, contribution metrics and individual players.</small></div><button type="button" aria-expanded={analysisOpen} aria-controls="league-detailed-analysis" onClick={()=>setAnalysisOpen(v=>!v)}>{analysisOpen?'Hide battle analysis':'View battle analysis'}</button></div>
       <div id="league-detailed-analysis" hidden={!analysisOpen}>
       <div className="league-sticky-controls" aria-label="Battlefield and display filters">
         <div className="league-sticky-main">
         <div className="league-analysis-navigation">
           <div className="league-field-switch" role="group" aria-label="Battlefield">
-            {([['MAIN','Main'],['SUB','Sub'],['ALL','Combined']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={field===value} onClick={()=>setField(value)}>{label}</button>)}
+            {([['MAIN','Main'],['SUB','Sub'],['ALL','Combined']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={field===value} onClick={()=>chooseField(value)}>{label}</button>)}
           </div>
           <div className="league-analysis-quick-stats" aria-live="polite"><strong>Aeternum {result.totals[0]}</strong><span>·</span><strong>{opponent} {result.totals[1]}</strong><small>battlefield entries</small></div>
         </div>
@@ -234,6 +238,8 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
         </div>
         {field==='ALL'&&<small className="league-sticky-combined">Combined counts are battlefield entries, not unique players.</small>}
       </div>
+      <div className="member-performance-tabs league-analysis-tabs" role="group" aria-label="Battle analysis sections">{([["lineup","Class lineup"],["class","Class performance"],["players","Player performance"]] as const).map(([key,label])=><button type="button" key={key} aria-pressed={analysisTab===key} onClick={()=>setAnalysisTab(key)}>{label}</button>)}</div>
+      <div hidden={analysisTab!=='lineup'}>
       <h3 className="league-lineup-title">Class lineup comparison</h3>
       <div className="league-export-grid league-export-heading"><strong>{reverse?opponent:'Aeternum'} · {result.totals[reverse?1:0]}</strong><strong>Class</strong><strong>{reverse?'Aeternum':opponent} · {result.totals[reverse?0:1]}</strong></div>
       {classes.map(r=>{
@@ -245,8 +251,9 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
         </div>;
       })}
       {!classes.length&&<p>No visible classes in this battlefield.</p>}
-      <LeagueClassPerformance rows={rows} field={field} opponent={opponent} visible={allClasses.filter(job=>!hidden.includes(job))} order={classes.map(r=>r.job)} reverse={reverse}/>
-      <LeaguePlayerReview key={(saved?.id??fileName)+':'+field} rows={rows} field={field} opponent={opponent} whaleKeys={whaleReady?whaleState.keys:new Set<string>()} whaleReady={whaleReady} whalePending={false} whaleError={whaleState.id===savedId?whaleState.error:''} savedWorkbook={!!saved} excludeWhales={excludeWhales&&whaleReady} onExcludeWhales={setExcludeWhales} excludeReviewWhales={excludeReviewWhales} onExcludeReviewWhales={setExcludeReviewWhales} onReloadWhales={()=>setWhaleReload(v=>v+1)}/>
+      </div>
+      <div hidden={analysisTab!=='class'}><LeagueClassPerformance rows={rows} field={field} opponent={opponent} visible={allClasses.filter(job=>!hidden.includes(job))} order={classes.map(r=>r.job)} reverse={reverse}/></div>
+      <div hidden={analysisTab!=='players'}><LeaguePlayerReview key={(saved?.id??fileName)+':'+field} rows={rows} field={field} opponent={opponent} whaleKeys={whaleReady?whaleState.keys:new Set<string>()} whaleReady={whaleReady} whalePending={false} whaleError={whaleState.id===savedId?whaleState.error:''} savedWorkbook={!!saved} excludeWhales={excludeWhales&&whaleReady} onExcludeWhales={setExcludeWhales} excludeReviewWhales={excludeReviewWhales} onExcludeReviewWhales={setExcludeReviewWhales} onReloadWhales={()=>setWhaleReload(v=>v+1)}/></div>
       </div>
     </div>}
     <section className="roster-card league-dashboard-import">

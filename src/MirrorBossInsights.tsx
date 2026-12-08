@@ -27,7 +27,7 @@ type Props={
 const base='/api/management/mirror-world';
 const emptyFields={name:'',race:'',size:'',element:'',elementLevel:'',reason:''};
 function displayWhen(instant:string){
-  return new Date(instant).toLocaleString('en-PH',{dateStyle:'medium',timeStyle:'short'});
+  return new Date(instant).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'});
 }
 function displayBigDecimal(value:string){
   try{
@@ -63,7 +63,7 @@ export function MirrorBossInsights({
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
 
-  useEffect(()=>{if(activeBossId)setBossId(activeBossId);},[activeBossId]);
+  useEffect(()=>{setBossId(activeBossId);},[activeBossId]);
 
   const boss=bosses.find(b=>b.id===bossId)||null;
   useEffect(()=>{
@@ -124,7 +124,7 @@ export function MirrorBossInsights({
     {notice&&<p className="phase-success" role="status">{notice}</p>}
     <div className="mirror-insights-grid">
       <div>
-        <label className="mirror-insights-field">Boss
+        <label className="mirror-insights-field">Boss to explore
           <select value={bossId} onChange={e=>setBossId(e.target.value)}>
             <option value="">Select boss</option>
             {bosses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
@@ -134,8 +134,8 @@ export function MirrorBossInsights({
           <span>Race: {boss.race||'Unknown'} · Size: {boss.size||'Unknown'}</span>
           <span>Element: {boss.element||'Unknown'} · Level: {boss.elementLevel??'Unknown'}</span>
         </div>}
-        {boss&&role!=='CLERK'&&<form className="mirror-insights-editor" onSubmit={submitBoss}>
-          <h3>Correct boss information</h3>
+        {boss&&role!=='CLERK'&&<details><summary>Correct boss information</summary><form className="mirror-insights-editor" onSubmit={submitBoss}>
+          
           <label>Boss name<input required maxLength={100} value={fields.name}
             onChange={e=>setFields({...fields,name:e.target.value})}/></label>
           <label>Race<input maxLength={50} value={fields.race}
@@ -152,7 +152,7 @@ export function MirrorBossInsights({
             value={fields.reason} onChange={e=>setFields({...fields,reason:e.target.value})}/></label>
           <button className="roster-primary" disabled={saving}>
             {saving?'Saving…':'Save audited boss correction'}</button>
-        </form>}
+        </form></details>}
         {boss&&<div className="mirror-boss-history">
           <button type="button" onClick={()=>void loadHistory()}>View boss changes</button>
           {history&&(!history.length?<p className="roster-note">No corrections yet.</p>:

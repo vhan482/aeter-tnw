@@ -30,6 +30,8 @@ function OfficerManager({ onClose,officerId }: { onClose: () => void;officerId:s
   const [displayName, setDisplayName] = useState('');
   const [role, setRole] = useState<'OFFICER' | 'CLERK'>('OFFICER');
   const [issued,setIssued]=useState<IssuedCredential|null>(null);
+  const [addOpen,setAddOpen]=useState(false);
+  const [listLoading,setListLoading]=useState(true);
   const [reveal,setReveal]=useState(false);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,7 @@ function OfficerManager({ onClose,officerId }: { onClose: () => void;officerId:s
     let active = true;
     void api<{ officers: OfficerListItem[] }>('/api/officers')
       .then(data => { if (active) setItems(data.officers); })
-      .catch(e => { if (active) setNotice(e instanceof Error ? e.message : 'Cannot load officers'); });
+      .catch(e => { if (active) setNotice(e instanceof Error ? e.message : 'Cannot load officers'); }).finally(()=>{if(active)setListLoading(false);});
     return () => { active = false; };
   }, []);
 
@@ -50,7 +52,7 @@ function OfficerManager({ onClose,officerId }: { onClose: () => void;officerId:s
     e.preventDefault(); setBusy(true); setNotice('');
     try {
       const result=await api<IssuedCredential&{id:string}>('/api/officers',{method:'POST',body:JSON.stringify({username,displayName,role})});
-      setIssued(result);setReveal(false);setUsername('');setDisplayName('');
+      setIssued(result);setReveal(false);setUsername('');setDisplayName('');setAddOpen(false);
       setNotice('Officer created. Share the temporary password privately; first sign-in requires a change.');
       try{await reload();}catch{setNotice('Account created, but list refresh failed. Close and reopen after saving the credential.');}
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Creation failed'); }
@@ -93,7 +95,20 @@ function OfficerManager({ onClose,officerId }: { onClose: () => void;officerId:s
         <label>Temporary password<input readOnly type={reveal?'text':'password'} value={issued.temporaryPassword} autoComplete="off" spellCheck={false}/></label>
         <div className="officer-actions"><button type="button" onClick={()=>setReveal(v=>!v)}>{reveal?'Hide':'Show'} password</button><button type="button" onClick={()=>void copyPassword()}>Copy password</button><button type="button" className="officer-primary" onClick={()=>{setIssued(null);setReveal(false);setNotice('Temporary password display cleared.');}}>Done</button></div>
       </section>}
-      <form onSubmit={e => {if(!busy&&!issued)void add(e);}} className="officer-grid">
+      <h3>Authorized accounts</h3>
+      {listLoading&&<p role="status">Loading accounts…</p>}
+      {!listLoading&&!items.length&&<p>No accounts loaded.</p>}
+      <div className="officer-list">
+        {items.map(item=><div key={item.id} className="officer-account">
+          <div><strong>{item.displayName}</strong><small>@{item.username} · {item.role==='GUILD_LEADER'?'Guild Leader':item.role==='OFFICER'?'Officer':'Clerk'} · {!item.active?'Disabled':item.mustChangePassword?'Awaiting password setup':'Active'}</small></div>
+          {item.active&&item.id!==officerId&&<div className="officer-actions">
+            <button disabled={busy||!!issued} onClick={()=>void reset(item)}>Reset & generate password</button>
+            <button disabled={busy||!!issued} onClick={()=>void disable(item)}>Disable</button>
+          </div>}
+        </div>)}
+      </div>
+      <button type="button" className="officer-primary" disabled={busy||!!issued} aria-expanded={addOpen} onClick={()=>setAddOpen(v=>!v)}>{addOpen?'Close new account':'+ Add officer'}</button>
+      {addOpen&&<form onSubmit={e => {if(!busy&&!issued)void add(e);}} className="officer-grid">
         <label>Login username<input value={username} autoComplete="off" required minLength={3} maxLength={32} onChange={e=>setUsername(e.target.value)} /></label>
         <label>Display name<input value={displayName} required maxLength={80} onChange={e=>setDisplayName(e.target.value)} /></label>
         <label>Role<select value={role} onChange={e=>setRole(e.target.value as 'OFFICER'|'CLERK')}>
@@ -101,17 +116,7 @@ function OfficerManager({ onClose,officerId }: { onClose: () => void;officerId:s
         </select></label>
         <p className="officer-grid-note">A secure temporary password is generated automatically. New accounts are locked to the password-change screen until setup is complete.</p>
         <button disabled={busy||!!issued} type="submit" className="officer-primary">Create officer & generate password</button>
-      </form>
-      <h3>Authorized accounts</h3>
-      <div className="officer-list">
-        {items.map(item=><div key={item.id} className="officer-account">
-          <div><strong>{item.displayName}</strong><small>@{item.username} · {item.role} · {item.active?'Active':'Disabled'}{item.mustChangePassword?' · First sign-in / password setup pending':' · Password set'}</small></div>
-          {item.active&&item.id!==officerId&&<div className="officer-actions">
-            <button disabled={busy||!!issued} onClick={()=>void reset(item)}>Reset & generate password</button>
-            <button disabled={busy||!!issued} onClick={()=>void disable(item)}>Disable</button>
-          </div>}
-        </div>)}
-      </div>
+      </form>}
     </section>
   </div>;
 }

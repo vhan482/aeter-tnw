@@ -57,6 +57,5 @@ export function MemberPerformanceProfile({memberId,characterName,onExpired}:{mem
     </>}
     <details><summary>How statistics are calculated</summary><p className="roster-note">Totals sum known recorded values; averages divide by known matches for each metric. Zero counts, unknown is excluded. Main and Sub are separate. Peers use the same recorded class and battlefield in each match; own average excludes this player. Current whale tags affect benchmarks only, never personal totals. Damage is cumulative, not DPS. Earlier names are not automatically linked. Legacy screenshot-only results are not included.</p></details>
    </>}
-   <section className="member-performance-group"><h4>Mirror World</h4><p className="roster-note">Planned · boss damage, duration-based DPS and historical performance after Mirror World ingestion is finalized.</p></section>
  </section>;
 }
