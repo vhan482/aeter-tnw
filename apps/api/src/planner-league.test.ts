@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {workbookPlannerStats,screenshotPlannerStats} from './planner/league-intelligence.js';
 import type {ExportRow} from './league/workbook.js';
+import {classVisual} from '../../../src/lib/class-visuals.ts';
 import {scopedMetric,partyMetric,compareMetric,roleMetrics} from '../../../src/lib/planner-pvp.ts';
 const profiles=[{id:'a',characterName:'Alpha'},{id:'b',characterName:'Beta'}];
 const row=(field:'MAIN'|'SUB',player:string,metrics:ExportRow['metrics'],guild='Aeternum'):ExportRow=>({field,guild,player,job:'Fixture',row:2,metrics});
@@ -30,4 +31,13 @@ test('Large historical amounts sort and sum exactly; role metrics are not compos
  assert.equal(compareMetric('99999999999999999999','99999999999999999998'),-1);
  assert.equal(compareMetric(null,'0'),1);assert.equal(compareMetric('2','3',true),-1);
  assert.deepEqual(roleMetrics('Healer'),['Heal','Revive','Assist']);
+});
+
+test('Class accents are stable, family-consistent and use safe missing-art fallback',()=>{
+ assert.equal(classVisual('Lord Knight').accent,classVisual('  knight ').accent);
+ assert.equal(classVisual('HIGH PRIEST').accent,classVisual('Priest').accent);
+ assert.notEqual(classVisual('Knight').accent,classVisual('Priest').accent);
+ assert.equal(classVisual('Flurry Dancer').mark,'FD');
+ assert.equal(classVisual(null).mark,'?');
+ assert.equal(classVisual('Creator').iconPath,null);
 });
