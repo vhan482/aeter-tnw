@@ -227,7 +227,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
     </aside>
     <main className="roster-main">
       {(section==='members'||section==='growth')&&<nav className="roster-member-views" aria-label="Members workspace">
-        <button type="button" aria-pressed={section==='members'} onClick={()=>setSection('members')}>Member Registry</button>
+        <button type="button" aria-pressed={section==='members'} onClick={()=>{if((editing||adding)&&!window.confirm('Discard unsaved member changes?'))return;setSelectedId(null);setAdding(false);setEditing(false);setSection('members');}}>Member Registry</button>
         <button type="button" aria-pressed={section==='growth'} onClick={()=>setSection('growth')}>Guild Dossier</button>
       </nav>}
       {section==='members'?<>
@@ -237,8 +237,10 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
       </header>
       {error&&<div className="roster-error" role="alert">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
       {message&&<div className="roster-success" role="status">{message}<button onClick={()=>setMessage('')}>Dismiss</button></div>}
+      <div hidden={!!selected||adding||editing}>
       <RegistryClassComposition members={members} observations={observations} total={total} loading={loading} snapshotAvailable={!!syncPlan?.snapshot} selectedClass={filters.status==='ACTIVE'?filters.job:null} onClass={key=>{setFilters({...emptyRegistryFilters,status:'ACTIVE',job:key});setRegistryPage(0);}}/>
       <RegistrySnapshotSync onExpired={onExpired} onPlan={setSyncPlan} onSynced={()=>loadMembers()} refreshToken={syncRefresh}/>
+      </div>
       <div className="roster-layout registry-wide">
         <section className="roster-card roster-registry" hidden={!!selected||adding||editing}>
           <div className="roster-card-title"><div><h2>Guild roster</h2><p>Find members and open their performance profiles.</p></div><button onClick={startNew}>+ Add member</button></div>
@@ -249,7 +251,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
           </div>
           <button type="button" aria-expanded={advanced} aria-controls="registry-advanced" onClick={()=>setAdvanced(v=>!v)}>{advanced?'Hide additional filters':'More filters'}{filters.role||filters.position||filters.status||filters.score||filters.whale||filters.snapshotOnly?' · Active':''}</button>
           <div id="registry-advanced" hidden={!advanced} className="registry-advanced">
-            {(['role','position'] as const).map(field=><label key={field} className="roster-field">{field==='job'?'Class':field==='role'?'Combat role':'Guild position'}<select value={filters[field]} onChange={e=>changeFilter(field,e.target.value)}><option value="">All</option>{filterOptions[field].map(value=><option key={value} value={value}>{value===unknownFilter?'Unknown / unassigned':value.slice(6)}</option>)}</select></label>)}
+            {(['role','position'] as const).map(field=><label key={field} className="roster-field">{field==='role'?'Combat role':'Guild position'}<select value={filters[field]} onChange={e=>changeFilter(field,e.target.value)}><option value="">All</option>{filterOptions[field].map(value=><option key={value} value={value}>{value===unknownFilter?'Unknown / unassigned':value.slice(6)}</option>)}</select></label>)}
             <label className="roster-field">Status<select value={filters.status} onChange={e=>changeFilter('status',e.target.value)}><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
             <label className="roster-field">Dossier GR<select value={filters.score} onChange={e=>changeFilter('score',e.target.value)}><option value="">All scores</option><option value="known">Known GR</option><option value="unknown">Unknown / zero GR</option></select></label>
             <label className="roster-field">Whale designation<select disabled={!whaleReady} value={filters.whale} onChange={e=>changeFilter('whale',e.target.value)}><option value="">All members</option><option value="marked">Marked whales</option><option value="unmarked">Not marked</option></select></label>

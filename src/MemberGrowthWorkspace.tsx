@@ -40,7 +40,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
     }catch(e){setReviewError(e instanceof Error?e.message:'Unable to save decision');}
     finally{setBusy(false);}
   }
-  const seq=useRef(0);
+  const seq=useRef(0),autoOpened=useRef(false);
   async function call<T>(path:string,init:RequestInit={}):Promise<T>{
     const response=await fetch(root+path,{credentials:'same-origin',cache:'no-store',...init});
     if(response.status===401)onExpired();
@@ -61,6 +61,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
     finally{if(token===seq.current)setBusy(false);}
   }
   async function open(id:string,asBaseline=false){
+    if(!asBaseline)autoOpened.current=true;
     setBusy(true);setError('');
     try{const {snapshot}=await call<{snapshot:Snapshot}>('/'+id);if(asBaseline)setBaseline(snapshot);else {setCurrent(snapshot);setBaseline(old=>old&&Date.parse(old.capturedAt??old.createdAt)<Date.parse(snapshot.capturedAt??snapshot.createdAt)?old:null);}setPage(0);setJob('');}
     catch(e){setError(e instanceof Error?e.message:'Unable to open snapshot');}
@@ -68,6 +69,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
   }
   async function save(){
     if(!file||!reviewed||busy)return;
+    autoOpened.current=true;
     setBusy(true);setError('');setMessage('');
     try{
       const data=new FormData();data.append('workbook',file);data.append('reviewed','true');
@@ -94,7 +96,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
   return <div className="member-growth">
     <header className="roster-top"><div><span className="roster-eyebrow">GUILD COMMAND CENTER / GROWTH</span><h1>Guild Dossier</h1><p>Review guild strength and compare member Gear Rating over time.</p></div></header>
     {error&&<p className="roster-error" role="alert">{error}</p>}{message&&<p className="roster-success" role="status">{message}</p>}
-    <DossierOverview onExpired={onExpired} version={version} onOpen={id=>{if(!busy)void open(id);}}/>
+    <DossierOverview onExpired={onExpired} version={version} onOpen={id=>{if(!busy)void open(id);}} onInitial={id=>{if(!busy&&!autoOpened.current)void open(id);}}/>
     {current&&<section className="roster-card">
       <h2>Member growth comparison</h2><p>Selected roster: {date(current.capturedAt??current.createdAt)} (Manila)</p>
       <details><summary>Selected snapshot details</summary><p>{current.originalName} · uploaded {date(current.createdAt)}{current.capturedAt?' · captured '+date(current.capturedAt):''}</p>{current.notes&&<p>{current.notes}</p>}<a href={root+'/'+current.id+'/file'}>Download original file</a></details>

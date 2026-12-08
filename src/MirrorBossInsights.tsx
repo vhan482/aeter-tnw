@@ -63,7 +63,7 @@ export function MirrorBossInsights({
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
 
-  useEffect(()=>{if(activeBossId)setBossId(activeBossId);},[activeBossId]);
+  useEffect(()=>{setBossId(activeBossId);},[activeBossId]);
 
   const boss=bosses.find(b=>b.id===bossId)||null;
   useEffect(()=>{
@@ -124,7 +124,7 @@ export function MirrorBossInsights({
     {notice&&<p className="phase-success" role="status">{notice}</p>}
     <div className="mirror-insights-grid">
       <div>
-        <label className="mirror-insights-field">Boss
+        <label className="mirror-insights-field">Boss to explore
           <select value={bossId} onChange={e=>setBossId(e.target.value)}>
             <option value="">Select boss</option>
             {bosses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}

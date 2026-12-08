@@ -1,10 +1,10 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import type {RegistrySyncPlan} from './RegistrySnapshotSync';
 import {dossierOverview,roleLabels} from './lib/dossier-overview';
 const root='/api/management/roster-snapshots/registry-sync';
 const date=(value:string)=>new Date(value).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'});
 const fmt=(value:number|bigint|null)=>value===null?'—':value.toLocaleString('en-US');
-export function DossierOverview({onExpired,version,onOpen}:{onExpired:()=>void;version:number;onOpen:(id:string)=>void}){
+export function DossierOverview({onExpired,version,onOpen,onInitial}:{onExpired:()=>void;version:number;onOpen:(id:string)=>void;onInitial:(id:string)=>void}){
   const [plan,setPlan]=useState<RegistrySyncPlan|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0);
   useEffect(()=>{
     let cancelled=false;setPlan(null);setLoading(true);setError('');
@@ -20,8 +20,7 @@ export function DossierOverview({onExpired,version,onOpen}:{onExpired:()=>void;v
     })();
     return ()=>{cancelled=true;};
   },[onExpired,version,reload]);
-  const openedInitial=useRef(false);
-  useEffect(()=>{if(plan?.snapshot&&!openedInitial.current){openedInitial.current=true;onOpen(plan.snapshot.id);}},[plan,onOpen]);
+  useEffect(()=>{if(plan?.snapshot)onInitial(plan.snapshot.id);},[plan,onInitial]);
   const stats=useMemo(()=>dossierOverview(plan?.entries??[]),[plan]);
   return <section className="dossier-overview" aria-labelledby="dossier-overview-heading">
     <div className="dossier-overview-head"><div><h2 id="dossier-overview-heading">Guild overview</h2><p>Latest saved roster · {plan?.snapshot?date(plan.snapshot.capturedAt??plan.snapshot.createdAt)+' (Manila)':'no snapshot'}</p></div><button type="button" disabled={loading} onClick={()=>setReload(v=>v+1)}>Refresh overview</button></div>
