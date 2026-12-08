@@ -1,14 +1,12 @@
 import {useEffect,useState} from 'react';
 import './guild-league.css';
 import {LeagueExportPreview} from './LeagueExportPreview';
-import {LeagueNotableMentions} from './LeagueNotableMentions';
 
 type Match={id:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null};
 export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
   const [matches,setMatches]=useState<Match[]>([]);
   const [error,setError]=useState('');
   const [refreshKey,setRefreshKey]=useState(0);
-  const [notableVersion,setNotableVersion]=useState(0);
   useEffect(()=>{
     let cancelled=false;
     setError('');
@@ -24,11 +22,10 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
     <header className="phase-header">
       <span className="roster-eyebrow">GUILD COMMAND CENTER / PERFORMANCE</span>
       <h1>Guild League</h1>
-      <p>Upload Main/Sub XLSX or combined CSV exports, save shared match records, and review class and individual performance.</p>
+      <p>Review recent battles, recognize standout players and compare guild performance.</p>
     </header>
     {error&&<div className="roster-card"><p className="phase-error" role="alert">{error}</p><button type="button" onClick={()=>setRefreshKey(v=>v+1)}>Retry match list</button></div>}
-    <LeagueNotableMentions onExpired={onExpired} version={notableVersion}/>
     <LeagueExportPreview matches={matches} onExpired={onExpired}
-      onMatchCreated={match=>{setMatches(old=>[match,...old.filter(m=>m.id!==match.id)]);setNotableVersion(v=>v+1);}}/>
+      onMatchCreated={match=>setMatches(old=>[match,...old.filter(m=>m.id!==match.id)])}/>
   </div>;
 }
