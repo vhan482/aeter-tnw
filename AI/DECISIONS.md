@@ -271,3 +271,7 @@ Owner approved intelligence limited to already recorded opponents. Read-only dos
 ## Registry class visuals
 
 Extend shared ClassBadge to Member Registry rows, profile header and composition tiles. Use existing effective observed-class/registry fallback; preserve raw class text, membership status, combat roles, whale tags and exact filters. Class accents are presentation only. Unknown/missing artwork keeps neutral or existing family fallback monogram. No asset redistribution or new backend work.
+
+## UX-02 — Interface density and sticky navigation
+
+Owner approved UX-02 density/alignment and sticky restoration. Move shared battlefield toolbar to match-level normal-flow sticky sibling above comparison/highlights, default pinned with transient pin/unpin; retain same field state and class display settings, no change to local guild/class/whale filters or ranking calculations. Keep short viewport sticky opt-out. Compact member header prioritizes observed class, latest Dossier GR and membership facts; preserve edit, whale, membership and record disclosure controls. Apply scoped spacing/padding to Dossier, Mirror, opponent and planner; use existing authorized class artwork for Dossier table. No new data semantics, API, schema, dependencies or assets.
