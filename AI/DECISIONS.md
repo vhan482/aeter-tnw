@@ -275,3 +275,7 @@ Extend shared ClassBadge to Member Registry rows, profile header and composition
 ## UX-02 — Interface density and sticky navigation
 
 Owner approved UX-02 density/alignment and sticky restoration. Move shared battlefield toolbar to match-level normal-flow sticky sibling above comparison/highlights, default pinned with transient pin/unpin; retain same field state and class display settings, no change to local guild/class/whale filters or ranking calculations. Keep short viewport sticky opt-out. Compact member header prioritizes observed class, latest Dossier GR and membership facts; preserve edit, whale, membership and record disclosure controls. Apply scoped spacing/padding to Dossier, Mirror, opponent and planner; use existing authorized class artwork for Dossier table. No new data semantics, API, schema, dependencies or assets.
+
+## MW-UX-01 — Mirror review workspace
+
+Ready means eligible for human value review, not verified. Default spreadsheet import view is Needs attention; filters can overlap and never affect save validation. All/filtered bulk selection uses global overlap representatives and preserves existing selections, rejects former or historical-review members for bulk, and excludes saved/invalid rows. Manual identity selection remains explicit; no fuzzy auto-link, alias write or automatic membership change. Resolved rows naturally leave exception view; no forced focus jump. Historical class visuals use stored gear context only. Sticky review toolbar is static on small/short viewports.

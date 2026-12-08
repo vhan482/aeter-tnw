@@ -100,3 +100,38 @@
 
 .mirror-world{gap:16px;min-width:0}.mirror-world>.roster-card{padding:16px}.mirror-world .roster-card-title{margin-bottom:10px;align-items:center}.mirror-world .mirror-filter-controls{gap:8px;margin:8px 0}.mirror-world .mirror-performance-table :is(th,td){padding:8px 9px}.mirror-world .mirror-summary-metrics{margin:8px 0;gap:8px}.mirror-world .mirror-summary-metrics>div{padding:10px}
 @media(max-width:740px){.mirror-world>.roster-card{padding:12px}}
+
+/* MW-UX-01: scoped leaderboard layout. Only the column headings stick. */
+.roster-shell .mirror-leaderboard-scroll{max-height: min(65vh,720px);overflow:auto;scrollbar-color:#52677e #152134;scrollbar-width:thin;border:1px solid #35465b;border-radius:6px}
+.roster-shell .mirror-performance-table{min-width:1170px;border-collapse:separate;border-spacing:0;line-height:1.45}
+.roster-shell .mirror-performance-table :is(th,td){padding:8px 10px;border-bottom:1px solid #35465b;text-align:left;vertical-align:middle;font-size:12px}
+.roster-shell .mirror-performance-table thead th{position:sticky;top:0;z-index:2;background:#1b2b40;color:#a8bbd1;white-space:nowrap;font-size:11px}
+.roster-shell .mirror-performance-table tbody th[scope=row]{position:static;background:transparent;color:#e1eaf5;text-transform:none;letter-spacing:normal;font-weight:600;min-width:130px}
+.roster-shell .mirror-performance-table tbody tr:nth-child(even){background:#19273a}
+.roster-shell .mirror-performance-table tbody tr:hover{background:#223247}
+.roster-shell .mirror-performance-table :is(td,th):nth-child(n+4):nth-child(-n+10){text-align:right;font-variant-numeric:tabular-nums}
+.roster-shell .mirror-performance-table tbody td:nth-child(10){min-width:140px}
+.roster-shell .mirror-performance-table td small,.roster-shell .mirror-performance-table th small{display:block;color:#a8bbd1;font-size:11px;margin:2px 0 0;text-transform:none;letter-spacing:normal}
+.roster-shell .mirror-performance-table .mirror-player-name strong{overflow-wrap:anywhere}
+.roster-shell .mirror-performance-table .mirror-whale-tag{color:#a9d6f0}
+.mirror-class-label{display:inline-flex;gap:6px;align-items:center;color:var(--class-accent,#8694a8);min-width:0;white-space:normal}
+.mirror-class-label .sr-class-mark{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;flex:0 0 26px;border:1px solid var(--class-accent,#8694a8);border-radius:5px;overflow:hidden;font-size:10px}
+.mirror-class-label img{width:100%;height:100%;object-fit:contain}
+.mirror-leaderboard-actions{align-items:center;gap:8px}.mirror-leaderboard-actions .roster-check{align-items:center;margin:0}.mirror-leaderboard-actions input{margin:0}
+.mirror-leaderboard-scroll:focus-visible{outline:2px solid #9acbed;outline-offset:2px}
+/* Review controls stay in normal document flow; table content remains independently scrollable. */
+.mirror-review-toolbar{position:sticky;top:8px;z-index:15;background:#152134;border:1px solid #425268;border-radius:8px;padding:10px;display:grid;gap:8px;min-width:0;align-self:start;box-shadow:0 4px 14px #080e1860}
+.mirror-review-toolbar[data-pinned=false]{position:static;box-shadow:none}
+.mirror-review-toolbar .roster-card-title{margin:0;align-items:center}.mirror-review-toolbar h3{margin:0}.mirror-review-toolbar .roster-card-title p{margin:3px 0}
+.mirror-review-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));gap:6px}
+.roster-shell .roster-main .mirror-review-summary button{display:grid;text-align:left;gap:3px;padding:7px 9px;min-width:0}
+.mirror-review-summary small{font-size:11px;color:#a8bbd1;overflow-wrap:anywhere}.mirror-review-summary strong{font-size:20px;font-variant-numeric:tabular-nums}
+.mirror-review-summary button[data-scope=ready] strong{color:#86c9a3}.mirror-review-summary button:is([data-scope=attention],[data-scope=membership],[data-scope=conflict],[data-scope=unmatched]) strong{color:#f0c78a}
+.mirror-review-fields{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:8px}
+.mirror-review-toggles{align-items:center}.mirror-review-toggles .roster-check{align-items:center;margin:0}.mirror-review-toggles input{margin:0}.mirror-review-count{font-size:12px;color:#c7d9ea;margin:0}
+.mirror-ocr-review .mirror-ocr-scroll{margin:0;min-width:0;max-height:min(65vh,720px);border:1px solid #35465b;border-radius:6px;scrollbar-color:#52677e #152134}
+.mirror-ocr-review .mirror-ocr-scroll thead th{position:sticky;top:0;background:#1b2b40;z-index:2}
+.mirror-ocr-review .mirror-ocr-scroll :is(th,td){padding:8px}
+.mirror-member-picker{min-width:210px;display:grid;gap:5px}.mirror-member-picker>button{text-align:left;overflow-wrap:anywhere}.mirror-member-options{display:grid;gap:6px;border:1px solid #52677e;padding:7px;background:#101927;border-radius:5px}.mirror-member-results{display:grid;gap:4px;max-height:230px;overflow:auto}.roster-shell .roster-main .mirror-member-results button{text-align:left;padding:6px 8px;overflow-wrap:anywhere}.mirror-member-results button small{margin-top:3px}.mirror-resolution-state{color:#f0c78a!important}.mirror-resolution-state[data-ready=true]{color:#86c9a3!important}
+@media(max-width:740px){.mirror-review-fields{grid-template-columns:minmax(0,1fr)}.mirror-review-toolbar{position:static}.mirror-review-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:760px){.mirror-review-toolbar{position:static}}

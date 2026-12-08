@@ -1,6 +1,8 @@
 import {useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
 import {type RosterIdentity,readScreenshotWithNativeOcr,matchRosterIdentity} from './lib/mirror-ocr';
-import {proposedRows,rowIssues,alreadySaved,bulkSelectableRows,MAX_MIRROR_PAGES,MAX_MIRROR_BYTES,MAX_MIRROR_ROWS,type ReviewRow,type SavedRow} from './lib/mirror-batch';
+import {proposedRows,rowIssues,MAX_MIRROR_PAGES,MAX_MIRROR_BYTES,MAX_MIRROR_ROWS,type ReviewRow,type SavedRow} from './lib/mirror-batch';
+import {MirrorMemberPicker} from './MirrorMemberPicker';
+import {classifyReview,addEligibleSelection,reviewMatches,reviewScopes,type ReviewScope} from './lib/mirror-review-filters';
 import {isFormer,membershipLabel,membershipAllowed,requestMembershipChange} from './lib/member-membership';
 import {uploadMirrorEvidence} from './lib/mirror-evidence';
 import {readMirrorSheet,downloadMirrorSheet,type MirrorSheetRow} from './lib/mirror-sheet';
@@ -17,7 +19,7 @@ export function MirrorOcrReview({sessionId,role,existing,onExpired,onSaved,onBus
  const [roster,setRoster]=useState<RosterIdentity[]>([]),[rosterReady,setRosterReady]=useState(false),[rosterReload,setRosterReload]=useState(0);
  const [sources,setSources]=useState<Source[]>([]),[activeId,setActiveId]=useState<number|null>(null),[url,setUrl]=useState('');
  const [ack,setAck]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[progress,setProgress]=useState(''),[enhance,setEnhance]=useState(true),[sourceFilter,setSourceFilter]=useState('all'),[page,setPage]=useState(0);
- const [hideFormer,setHideFormer]=useState(false);
+ const [hideFormer,setHideFormer]=useState(false),[hideSaved,setHideSaved]=useState(false),[scope,setScope]=useState<ReviewScope>('attention'),[query,setQuery]=useState(''),[pinned,setPinned]=useState(true);
  const nextId=useRef(1),nextManual=useRef(1),locked=useRef(false),alive=useRef(true),uploaded=useRef(new Map<number,{id:string;originalName:string}>());
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{
@@ -39,7 +41,14 @@ export function MirrorOcrReview({sessionId,role,existing,onExpired,onSaved,onBus
  const selectedFlags=rowIssues(approved,existing);
  const issues=approved.filter(r=>!eligible(r)||(selectedFlags.get(r.key)?.length??0)>0||!sources.some(p=>p.id===r.pageId&&(p.file||cleanReference(p.source).length>=3)));
  const canSave=rosterReady&&!busy&&ack&&approved.length>0&&approved.length<=MAX_MIRROR_ROWS&&!issues.length;
- const visible=rows.filter(r=>(sourceFilter==='all'||String(r.pageId)===sourceFilter)&&(!hideFormer||!isFormer(byId.get(r.memberId)?.memberStatus)));
+ const sourceReady=(r:ReviewRow)=>sources.some(p=>p.id===r.pageId&&(p.file||cleanReference(p.source).length>=3));
+ const states=classifyReview(rows,existing,byId,sourceReady);
+ const scopeLabels:Record<ReviewScope,string>={attention:'Needs attention',all:'All candidates',ready:'Ready to review',unmatched:'Unmatched',ambiguous:'Ambiguous',membership:'Membership review',conflict:'Conflicts / overlaps',invalid:'Invalid / missing source',saved:'Already saved',selected:'Selected',unselected:'Unselected'};
+ const counts=Object.fromEntries(reviewScopes.map(k=>[k,rows.filter(r=>states.get(r.key)?.[k]).length]));
+ const visible=rows.filter(r=>states.get(r.key)?.[scope]&&(sourceFilter==='all'||String(r.pageId)===sourceFilter)&&(!hideFormer||!isFormer(byId.get(r.memberId)?.memberStatus))&&(!hideSaved||!states.get(r.key)?.saved)&&reviewMatches(r,byId.get(r.memberId),query));
+ const hiddenSelected=approved.length-visible.filter(r=>r.selected).length;
+ function chooseScope(value:ReviewScope){setScope(value);setPage(0);if(value==='saved')setHideSaved(false);if(value==='membership')setHideFormer(false);}
+
  const current=Math.min(page,Math.max(0,Math.ceil(visible.length/PAGE_SIZE)-1));
  const patch=(id:number,changes:Partial<Source>)=>{setSources(old=>old.map(p=>p.id===id?{...p,...changes}:p));setAck(false);};
  function patchRow(key:string,changes:Partial<ReviewRow>){setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>r.key===key?{...r,...changes}:r)})));setAck(false);}
@@ -99,7 +108,7 @@ export function MirrorOcrReview({sessionId,role,existing,onExpired,onSaved,onBus
        return {key:id+':'+i,pageId:id,name:r.player,memberId:match.memberId??'',rank:r.rank,damageRaw:r.damageRaw,selected:false,warnings:['Verify against original source; spreadsheet is not screenshot evidence'],matchStatus:match.status,sourceReference:reference};
      });
      if(!alive.current)return;
-     setSources(old=>[...old,{id,file:null,hash,source:cleanReference(file.name),text:'',rows:candidates,status:candidates.length+' spreadsheet candidates',sheet:true}]);setActiveId(id);setAck(false);setNotice('Imported '+candidates.length+' candidates. Review every selected value before saving.');
+     setSources(old=>[...old,{id,file:null,hash,source:cleanReference(file.name),text:'',rows:candidates,status:candidates.length+' spreadsheet candidates',sheet:true}]);setActiveId(id);setScope('attention');setSourceFilter('all');setQuery('');setHideFormer(false);setHideSaved(false);setPage(0);setAck(false);setNotice('Imported '+candidates.length+' candidates. Review every selected value before saving.');
    });
  }
  async function exportSheet(format:'csv'|'xlsx'){
@@ -145,9 +154,11 @@ export function MirrorOcrReview({sessionId,role,existing,onExpired,onSaved,onBus
    const candidates=proposedRows(p.id,p.text,roster);patch(p.id,{rows:candidates,status:candidates.length+' candidate rows'});setNotice('Reparsed this source; selections for this page were cleared.');
  }
  function addManual(p:Source){patch(p.id,{rows:[...p.rows,{key:p.id+':manual:'+nextManual.current++,pageId:p.id,name:'Manual entry',memberId:'',rank:'',damageRaw:'',selected:false,warnings:['Verify against source'],matchStatus:'MANUAL'}]});setSourceFilter(String(p.id));setPage(Math.floor(p.rows.length/PAGE_SIZE));}
- function selectClean(){
-   const clean=bulkSelectableRows(rows,existing).filter(r=>byId.get(r.memberId)?.membershipEligibility==='eligible'&&!isFormer(byId.get(r.memberId)?.memberStatus)&&sources.some(p=>p.id===r.pageId&&(p.file||cleanReference(p.source).length>=3))).slice(0,MAX_MIRROR_ROWS);
-   const keys=new Set(clean.map(r=>r.key));setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:keys.has(r.key)}))})));setAck(false);setNotice('Selected '+clean.length+' nonconflicting candidates; former members, historical exceptions, matching saved rows and identical overlaps were excluded. Every selected row still requires human verification.');
+ function selectClean(filtered=false){
+   if(!rosterReady||busy)return;
+   const keys=addEligibleSelection(rows,existing,byId,sourceReady,filtered?new Set(visible.map(r=>r.key)):undefined);
+   setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:keys.has(r.key)}))})));
+   setAck(false);setNotice('Added '+(keys.size-approved.length)+' eligible candidates; '+keys.size+' selected across the batch. Existing selections preserved. Identical overlaps can be included once, and unresolved conflicts still require review.');
  }
  async function commit(e:FormEvent){
    e.preventDefault();if(!canSave)return;
@@ -196,14 +207,21 @@ export function MirrorOcrReview({sessionId,role,existing,onExpired,onSaved,onBus
      </div>}
    </div>}
    {!!rows.length&&<form className="mirror-ocr-review" onSubmit={e=>void commit(e)}>
-     <h3>Consolidated leaderboard review</h3><p className="roster-note">{rows.length} candidates · {approved.length} selected · {existing.length} already saved · {rows.filter(r=>alreadySaved(r,existing)).length} observations match saved results. Identical matched overlaps can be bulk-selected once; disagreements remain for review. Missing ranks stay unknown.</p>
-     <p className="roster-note">{formerCount} candidate observation(s) match former members. They are excluded from bulk selection. Historical encounters may include them only when membership at the encounter permits it or is explicitly confirmed.</p><label className="roster-check"><input type="checkbox" checked={hideFormer} disabled={busy} onChange={e=>{setHideFormer(e.target.checked);setPage(0);}}/>Hide former members</label>
-     <div className="mirror-actions"><button type="button" disabled={busy||!rosterReady} onClick={selectClean}>Select current eligible candidates</button><button type="button" disabled={busy} onClick={()=>{setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:false}))})));setAck(false);}}>Clear selection</button><label>Source page <select value={sourceFilter} disabled={busy} onChange={e=>{setSourceFilter(e.target.value);setPage(0);}}><option value="all">All pages</option>{sources.map(p=><option key={p.id} value={p.id}>Page {p.id}</option>)}</select></label></div>
+     <div className="mirror-review-toolbar" data-pinned={pinned}>
+       <div className="roster-card-title"><div><h3>Resolve imported characters</h3><p>{rows.length} candidates · {approved.length} selected · {existing.length} saved in session</p></div><button type="button" aria-pressed={pinned} onClick={()=>setPinned(v=>!v)}>{pinned?'Pinned':'Unpinned'}</button></div>
+       <div className="mirror-review-summary">{(['attention','ready','unmatched','conflict','membership','saved'] as const).map(k=><button type="button" key={k} disabled={busy} aria-pressed={scope===k} data-scope={k} onClick={()=>chooseScope(k)}><small>{scopeLabels[k]}</small><strong>{counts[k]}</strong></button>)}</div>
+       <div className="mirror-review-fields"><label className="roster-field">Search character<input maxLength={128} value={query} disabled={busy} onChange={e=>{setQuery(e.target.value);setPage(0);}} placeholder="Imported name or matched member"/></label><label className="roster-field">Resolution status<select value={scope} disabled={busy} onChange={e=>chooseScope(e.target.value as ReviewScope)}>{reviewScopes.map(k=><option key={k} value={k}>{scopeLabels[k]} ({counts[k]})</option>)}</select></label><label className="roster-field">Source page<select value={sourceFilter} disabled={busy} onChange={e=>{setSourceFilter(e.target.value);setPage(0);}}><option value="all">All pages</option>{sources.map(p=><option key={p.id} value={p.id}>Page {p.id}</option>)}</select></label></div>
+       <div className="mirror-actions mirror-review-toggles"><label className="roster-check"><input type="checkbox" checked={hideFormer} disabled={busy} onChange={e=>{setHideFormer(e.target.checked);setPage(0);}}/>Hide former members</label><label className="roster-check"><input type="checkbox" checked={hideSaved} disabled={busy} onChange={e=>{setHideSaved(e.target.checked);setPage(0);}}/>Hide already saved</label><button type="button" disabled={busy} onClick={()=>{setScope('all');setQuery('');setSourceFilter('all');setHideFormer(false);setHideSaved(false);setPage(0);}}>Reset filters</button></div>
+       <div className="mirror-actions"><button type="button" disabled={busy||!rosterReady} onClick={()=>selectClean()}>Select all eligible</button><button type="button" disabled={busy||!rosterReady||!visible.length} onClick={()=>selectClean(true)}>Select eligible in filter</button><button type="button" disabled={busy||!approved.length} onClick={()=>{setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:false}))})));setAck(false);}}>Clear all selections</button></div>
+       <p className="mirror-review-count" aria-live="polite">Showing {visible.length}/{rows.length} · {approved.length} selected{hiddenSelected>0?' · '+hiddenSelected+' selected outside filter':''}{issues.length>0?' · '+issues.length+' selected need correction':''}</p>
+     </div>
+     <p className="roster-note">Counts can overlap. Ready means eligible for value review, not verified or saved. {formerCount} former-member observations require individual review before selection. Missing ranks stay unknown. Identical overlaps can be selected once; conflicting values require review.</p>
+     {!visible.length&&<p className="roster-note">No candidates in this filter. Choose All candidates or Ready to review to inspect values before saving.</p>}
      <div className="mirror-ocr-scroll"><table><thead><tr><th>Include</th><th>Source</th><th>Read name</th><th>Match member</th><th>Rank</th><th>Displayed damage</th><th>Review flags</th></tr></thead><tbody>
        {visible.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE).map(r=><tr key={r.key} className={flags.get(r.key)?.length?'mirror-overlap-row':''}>
          <td><input type="checkbox" aria-label={'Include '+r.key} disabled={busy||!rosterReady||(!eligible(r)&&!r.selected)} checked={r.selected} onChange={e=>patchRow(r.key,{selected:e.target.checked})}/></td><td><button type="button" onClick={()=>setActiveId(r.pageId)}>Page {r.pageId}</button>{r.sourceReference&&<small>{r.sourceReference}</small>}</td>
-         <td>{r.name}<small>{r.matchStatus}</small></td>
-         <td><select aria-label={'Member '+r.key} disabled={busy} value={r.memberId} onChange={e=>patchRow(r.key,{memberId:e.target.value,selected:false,membershipReviewed:false})}><option value="">Select verified member</option>{roster.map(m=><option key={m.id} value={m.id}>{m.characterName} ({membershipLabel(m.memberStatus)})</option>)}</select>{r.memberId&&<><small>{membershipLabel(byId.get(r.memberId)?.memberStatus)} · {byId.get(r.memberId)?.membershipEligibility==='excluded'?'Not eligible for this encounter':byId.get(r.memberId)?.membershipEligibility==='review'?'Historical membership needs confirmation':'Eligible for this encounter'}</small>{byId.get(r.memberId)?.membershipEligibility==='review'&&<label className="roster-check"><input type="checkbox" checked={!!r.membershipReviewed} disabled={busy||!rosterReady} onChange={e=>patchRow(r.key,{membershipReviewed:e.target.checked,selected:false})}/>Confirmed member at encounter from source</label>}{role!=='CLERK'&&byId.get(r.memberId)&&!isFormer(byId.get(r.memberId)?.memberStatus)&&<button type="button" disabled={busy||!rosterReady} onClick={()=>void markLeft(byId.get(r.memberId)!)}>Mark left guild</button>}</>}</td>
+         <td><strong>{r.name}</strong><small>{r.matchStatus==='MANUAL'?'Officer-selected / manual':r.matchStatus}</small><small className="mirror-resolution-state" data-ready={states.get(r.key)?.ready}>{states.get(r.key)?.saved?'Already saved':states.get(r.key)?.ready?'Ready to review':states.get(r.key)?.ambiguous?'Ambiguous identity':states.get(r.key)?.unmatched?'Unmatched':states.get(r.key)?.membership?'Membership review':states.get(r.key)?.conflict?'Conflict / overlap':'Invalid or missing source'}</small></td>
+         <td><MirrorMemberPicker name={r.name} memberId={r.memberId} roster={roster} disabled={busy||!rosterReady} onChoose={id=>{if(id!==r.memberId)patchRow(r.key,{memberId:id,selected:false,membershipReviewed:false,matchStatus:id?'MANUAL':matchRosterIdentity(r.name,roster).status});}}/>{r.memberId&&<><small>{membershipLabel(byId.get(r.memberId)?.memberStatus)} · {byId.get(r.memberId)?.membershipEligibility==='excluded'?'Not eligible for this encounter':byId.get(r.memberId)?.membershipEligibility==='review'?'Historical membership needs confirmation':'Eligible for this encounter'}</small>{byId.get(r.memberId)?.membershipEligibility==='review'&&<label className="roster-check"><input type="checkbox" checked={!!r.membershipReviewed} disabled={busy||!rosterReady} onChange={e=>patchRow(r.key,{membershipReviewed:e.target.checked,selected:false})}/>Confirmed member at encounter from source</label>}{role!=='CLERK'&&byId.get(r.memberId)&&!isFormer(byId.get(r.memberId)?.memberStatus)&&<button type="button" disabled={busy||!rosterReady} onClick={()=>void markLeft(byId.get(r.memberId)!)}>Mark left guild</button>}</>}</td>
          <td><input aria-label={'Rank '+r.key} type="number" min={1} max={500} disabled={busy} value={r.rank} onChange={e=>patchRow(r.key,{rank:e.target.value})}/></td>
          <td><input aria-label={'Damage '+r.key} maxLength={32} disabled={busy} value={r.damageRaw} onChange={e=>patchRow(r.key,{damageRaw:e.target.value})}/></td>
          <td><small>{[...(flags.get(r.key)??[]),...r.warnings].join('; ')||'Review required'}</small></td>

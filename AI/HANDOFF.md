@@ -372,3 +372,7 @@ Owner requested reuse of installed class logos in Member Registry. Shared ClassB
 ## UX-02 — Interface density and sticky navigation
 
 Branch feat/ux-02-density-sticky from merged PR54 fddc633. Production baa75f7 server smoke passed; PR54 artwork and UX-02 can be published together after CI. Source reviewed across League, member profile, Guild Dossier, Mirror World, Opponent Dossier and Strategic Roster; CSS and markup only. Sticky restored at match level, explicit pin switch, ranking row right inset, compact profile with GR beside identity, section cards and responsive spacing. Browser/viewport/keyboard checks pending; verify sticky throughout comparison and detail, unpin, scope synchronization, row alignment, profile actions, class filters and small screens. No live deployment performed.
+
+## MW-UX-01 — Mirror review workspace
+
+UX-02 PR55 deployed, origin checks passed. Owner requested exception-focused Mirror spreadsheet resolution and supplied leaderboard screenshot showing misaligned row headers/borders. MW-UX-01 branch adds shared OCR/spreadsheet status filters, searchable identity picker with bounded suggestions, additive globally conflict-aware bulk selection, sticky review controls, and scoped leaderboard row-header alignment, historical class badges and readable scroll styling. Tests added; CI and live browser review pending. No API, DB, dependency or asset changes.

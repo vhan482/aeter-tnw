@@ -267,3 +267,7 @@ Implemented source-row and player-review styling, quick affiliation controls, cl
 ## UX-02 — Interface density and sticky navigation
 
 UX-02 implemented in frontend branch: sticky navigation restoration, Notable Mentions alignment, compact registry profile, Dossier artwork and scoped density adjustments across related modules. CI and browser acceptance pending. No migration or API change.
+
+## MW-UX-01 — Mirror review workspace
+
+MW-UX-01 implemented in frontend branch; regression tests cover status classification, hidden conflicts and selection preservation. CI and browser UAT pending; confirm workbook and OCR intake, filter/pagination preservation, manual membership review, hidden selected errors, original-source acknowledgement, table separators, rank alignment and responsive scrolling.
