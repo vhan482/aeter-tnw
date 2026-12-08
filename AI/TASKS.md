@@ -245,3 +245,12 @@ Add same-boss CP/DPS/GR and guild rank charts (gaps for unknown values, rank #1 
 ## December 8 — membership lifecycle and encounter review
 
 MEM-01/02: dated member lifecycle, current/former filters, current roster CSV, Mirror World membership review and write validation implemented; CI/live acceptance pending. MEM-04: Dossier discrepancy review opens registry profile, no automatic departure. MEM-03: broader Guild League current-only reports remain pending. MEM-05: same-day and retroactive history correction remains pending. ORG-01: roster planner next, using canonical current membership.
+
+## Strategic Command roadmap — owner approved
+
+- ORG-01: manual Party Builder, class/role and GR/CP filter/sort, drag/drop plus accessible selection, Alpha/Bravo/Charlie raid grouping, Main/Sub/Reserves, configurable capacities, save/reopen/clone, leader archive, sanitized draft copy; implementation committed; CI/browser acceptance pending.
+- ORG-02: annotated map 30020/30021, independent lanes Top/Mid/Bottom, Sub zone definitions, side choice and party deployment. Await annotations and rights review.
+- ORG-03: role-specific PvP intelligence, availability and configurable composition alerts; no inferred performance or automatic discipline.
+- ORG-04: templates, alternative deployment strategies, revision history UI and collaboration improvements.
+- ORG-05: reviewed publishing, lineup image/CSV/Discord export and sanitized guild-facing view; member portal authorization separately reviewed.
+- CMD-01: Command Center dashboard after planner validation. Broader League current member reports and form archive remain pending.
