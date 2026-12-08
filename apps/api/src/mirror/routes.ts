@@ -4,10 +4,11 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
 import { members, memberAliases, mirrorWorldBosses, mirrorWorldSessions, mirrorWorldResults,
-  mirrorWorldResultHistory, mirrorWorldBossHistory, attendanceEvidence } from '../db/schema.js';
+  mirrorWorldResultHistory, mirrorWorldBossHistory, attendanceEvidence, mirrorBenchmarkPolicies, leagueWhaleTags } from '../db/schema.js';
 import { actor, conflict, handleConstraint, invalid, noStore, notFound,
   reviewerOnly, wrap, type Guards } from '../ops/common.js';
 import { estimateAverageDps, estimateCharacterPower, parseDamageDisplay } from './damage.js';
+import {defaultPolicy,evaluateSession,isSupport} from './benchmarks.js';
 import {loadGearContexts} from './gear-context.js';
 import { buildMirrorTrends } from './insights.js';
 import {bossPresets,planBossPreset} from './boss-presets.js';
@@ -46,6 +47,34 @@ const editFields = resultFields.extend({
 export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards) {
   const db=drizzle(pool);
   app.use(base,noStore,guards.authenticate,guards.ready);
+
+  const policyInput=z.object({
+    version:z.number().int().min(0).max(2147483646),
+    policy:z.object({grRange:z.number().int().min(5).max(40),minPeers:z.number().int().min(3).max(10),
+      supportClasses:z.array(z.string().trim().min(1).max(128).transform(s=>s.normalize('NFC'))).max(100),
+      overrides:z.array(z.object({memberId:uuid,role:z.enum(['support','damage'])}).strict()).max(500)
+    }).strict()
+  }).strict();
+  app.put(base+'/benchmark-policy',guards.csrf,reviewerOnly,wrap(async(req,res)=>{
+    const body=policyInput.safeParse(req.body);
+    if(!body.success){invalid(res);return;}
+    const {version,policy}=body.data;
+    if(new Set(policy.supportClasses).size!==policy.supportClasses.length||new Set(policy.overrides.map(o=>o.memberId)).size!==policy.overrides.length){invalid(res);return;}
+    const saved=await db.transaction(async tx=>{
+      await tx.execute(sql`LOCK TABLE mirror_benchmark_policies IN SHARE ROW EXCLUSIVE MODE`);
+      const [latest]=await tx.select().from(mirrorBenchmarkPolicies).orderBy(desc(mirrorBenchmarkPolicies.version)).limit(1);
+      if((latest?.version??0)!==version)return 'conflict' as const;
+      // Existing override IDs may refer to a since-removed member; only new IDs require existence.
+      const prior=new Set(latest?.policy.overrides.map(o=>o.memberId)??[]);
+      const ids=policy.overrides.filter(o=>!prior.has(o.memberId)).map(o=>o.memberId);
+      if(ids.length&&(await tx.select({id:members.id}).from(members).where(inArray(members.id,ids))).length!==ids.length)return 'invalid' as const;
+      const [next]=await tx.insert(mirrorBenchmarkPolicies).values({version:version+1,policy,updatedBy:actor(res).id}).returning();
+      return next;
+    });
+    if(saved==='conflict'){conflict(res);return;}
+    if(saved==='invalid'){invalid(res);return;}
+    res.json({version:saved.version,policy:saved.policy});
+  }));
 
   app.get(base+'/bosses',wrap(async(_req,res)=>{
     const bosses=await db.select().from(mirrorWorldBosses).orderBy(mirrorWorldBosses.name).limit(250);
@@ -222,13 +251,20 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
       .innerJoin(members,eq(mirrorWorldResults.memberId,members.id))
       .where(eq(mirrorWorldResults.sessionId,id.data))
       .orderBy(mirrorWorldResults.rank,mirrorWorldResults.reviewedAt)
-      .limit(500);
-    const results=rows.map(({result,characterName})=>({
-      ...result,characterName,
+      .limit(501);
+    const truncated=rows.length>500;
+    const [savedPolicy]=await db.select().from(mirrorBenchmarkPolicies).orderBy(desc(mirrorBenchmarkPolicies.version)).limit(1);
+    const policy=savedPolicy?.policy??defaultPolicy;
+    const names=[...new Set(rows.slice(0,500).map(r=>r.characterName.trim().normalize('NFC')))];
+    const tags=names.length?await db.select({player:leagueWhaleTags.player}).from(leagueWhaleTags).where(and(eq(leagueWhaleTags.guild,'Aeternum'),eq(leagueWhaleTags.marked,true),inArray(leagueWhaleTags.player,names))):[];
+    const markedNames=new Set(tags.map(t=>t.player));
+    const results=rows.slice(0,500).map(({result,characterName})=>({
+      ...result,characterName,marked:markedNames.has(characterName.trim().normalize('NFC')),
       averageDpsEstimate:estimateAverageDps(result.damageEstimate,session.durationSeconds),
       characterPower:estimateCharacterPower(result.damageEstimate,result.gearContext?.gearScore)
     }));
-    res.json({session,results});
+    const all=truncated?null:evaluateSession(results,policy,false),nonWhale=truncated?null:evaluateSession(results,policy,true);
+    res.json({session,truncated,benchmarkPolicy:{version:savedPolicy?.version??0,policy},results:results.map(r=>({...r,support:isSupport(r,policy),allEvaluation:all?.get(r.memberId)??null,nonWhaleEvaluation:nonWhale?.get(r.memberId)??null}))});
   }));
 
 
