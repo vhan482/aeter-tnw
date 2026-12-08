@@ -2,7 +2,7 @@ import type {BenchmarkPolicy} from '../mirror/benchmarks.js';
 import type {GearContext} from '../mirror/gear-context.js';
 import type {MemberExportRow,Resolution} from '../roster/workbook.js';
 import type {ExportRow} from '../league/workbook.js';
-import { customType, boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { customType, boolean, date, foreignKey, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 // Incremental guild operations schema. Never replace or reinitialize deployed roster tables.
@@ -391,3 +391,45 @@ export const mirrorBenchmarkPolicies=pgTable('mirror_benchmark_policies',{
  updatedBy:uuid('updated_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
 });
+
+/** Officer-owned planning drafts; assignments are never participation evidence. */
+export const rosterPlans=pgTable('roster_plans',{
+ id:uuid('id').primaryKey().defaultRandom(),
+ name:varchar('name',{length:80}).notNull(),
+ eventOn:date('event_on').notNull(),
+ mainCapacity:integer('main_capacity').notNull().default(60),
+ subCapacity:integer('sub_capacity').notNull().default(90),
+ version:integer('version').notNull().default(1),
+ createdBy:uuid('created_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
+ updatedBy:uuid('updated_by').references(()=>officerAccounts.id,{onDelete:'set null'}),
+ createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+ updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
+ archivedAt:timestamp('archived_at',{withTimezone:true}),
+},t=>[index('roster_plans_event_idx').on(t.eventOn)]);
+export const rosterParties=pgTable('roster_parties',{
+ id:uuid('id').primaryKey(),
+ planId:uuid('plan_id').notNull().references(()=>rosterPlans.id,{onDelete:'restrict'}),
+ name:varchar('name',{length:80}).notNull(),
+ field:varchar('field',{length:12}).notNull(),
+ raid:varchar('raid',{length:80}),
+ capacity:integer('capacity').notNull(),
+ ordinal:integer('ordinal').notNull(),
+ leaderId:uuid('leader_id').references(()=>members.id,{onDelete:'restrict'}),
+},t=>[uniqueIndex('roster_parties_plan_id_uidx').on(t.planId,t.id)]);
+export const rosterAssignments=pgTable('roster_assignments',{
+ id:uuid('id').primaryKey().defaultRandom(),
+ planId:uuid('plan_id').notNull(),
+ partyId:uuid('party_id').notNull(),
+ memberId:uuid('member_id').notNull().references(()=>members.id,{onDelete:'restrict'}),
+ ordinal:integer('ordinal').notNull(),
+},t=>[uniqueIndex('roster_assignments_plan_member_uidx').on(t.planId,t.memberId),
+ foreignKey({name:'roster_assignments_plan_party_fk',columns:[t.planId,t.partyId],foreignColumns:[rosterParties.planId,rosterParties.id]}).onDelete('restrict')]);
+export const rosterPlanHistory=pgTable('roster_plan_history',{
+ id:uuid('id').primaryKey().defaultRandom(),
+ planId:uuid('plan_id').notNull().references(()=>rosterPlans.id,{onDelete:'restrict'}),
+ version:integer('version').notNull(),
+ actorId:uuid('actor_id').references(()=>officerAccounts.id,{onDelete:'set null'}),
+ action:varchar('action',{length:24}).notNull(),
+ snapshot:jsonb('snapshot').$type<Record<string,unknown>>().notNull(),
+ createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
+},t=>[uniqueIndex('roster_plan_history_version_uidx').on(t.planId,t.version)]);

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, useRef, type FormEvent } from 'react';
 import './roster-workspace.css';
 import './workspace-buttons.css';
 import './officer-first.css';
+import {StrategicRoster} from './StrategicRoster';
 import { MirrorWorldView } from './MirrorWorldWorkspace';
 import {RegistrySnapshotSync,type RegistrySyncPlan} from './RegistrySnapshotSync';
 import {RegistryClassComposition} from './RegistryClassComposition';
@@ -81,7 +82,9 @@ function Field({title,value,onChange}:{title:string;value:string|null;onChange:(
 export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onChangePassword,onExpired}:{
   officer:Officer;onSignOut:()=>void;onManageOfficers:()=>void;onChangePassword:()=>void;onExpired:()=>void
 }){
-  const [section,setSection]=useState<'members'|'growth'|'mirror'|'league'>('members');
+  const [section,setSection]=useState<'members'|'growth'|'mirror'|'league'|'planner'>('members');
+  const plannerDirty=useRef(false);
+  function navigate(next:typeof section){if(section==='planner'&&next!=='planner'&&plannerDirty.current&&!window.confirm('Discard unsaved formation changes?'))return;setSection(next);}
   const [members,setMembers]=useState<Member[]>([]);
   const [total,setTotal]=useState(0);
   const [selectedId,setSelectedId]=useState<string|null>(null);
@@ -228,11 +231,12 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
       <div className="roster-brand"><span className="roster-mark">⚔</span><div><strong>AETERNUM</strong><small>Guild Operations</small></div></div>
       <span className="roster-section-label">MANAGEMENT</span>
       <nav className="roster-primary-nav" aria-label="Guild navigation">
-      <button type="button" aria-current={section==='members'||section==='growth'?'page':undefined} className={section==='members'||section==='growth'?'roster-nav-active':'roster-nav-muted'} onClick={()=>{if(section!=='members'&&section!=='growth')setSection('members');}}>▦ <span>Members</span></button>
+      <button type="button" aria-current={section==='members'||section==='growth'?'page':undefined} className={section==='members'||section==='growth'?'roster-nav-active':'roster-nav-muted'} onClick={()=>{if(section!=='members'&&section!=='growth')navigate('members');}}>▦ <span>Members</span></button>
       <button type="button" aria-current={section==='mirror'?'page':undefined} className={section==='mirror'?'roster-nav-active':'roster-nav-muted'}
-        onClick={()=>setSection('mirror')}>⚒ <span>Mirror World</span></button>
+        onClick={()=>navigate('mirror')}>⚒ <span>Mirror World</span></button>
       <button type="button" aria-current={section==='league'?'page':undefined} className={section==='league'?'roster-nav-active':'roster-nav-muted'}
-        onClick={()=>setSection('league')}>⚑ <span>Guild League</span></button>
+        onClick={()=>navigate('league')}>⚑ <span>Guild League</span></button>
+      <button type="button" aria-current={section==='planner'?'page':undefined} className={section==='planner'?'roster-nav-active':'roster-nav-muted'} onClick={()=>navigate('planner')}>◇ <span>Strategic Command</span></button>
       <div className="roster-nav-muted roster-upcoming">◈ <span>Guild Siege — upcoming</span></div>
       </nav>
       <div className="roster-side-foot">
@@ -246,7 +250,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
     <main className="roster-main">
       {(section==='members'||section==='growth')&&<nav className="roster-member-views" aria-label="Members workspace">
         <button type="button" aria-pressed={section==='members'} onClick={()=>{if((editing||adding)&&!window.confirm('Discard unsaved member changes?'))return;setSelectedId(null);setAdding(false);setEditing(false);setSection('members');}}>Member Registry</button>
-        <button type="button" aria-pressed={section==='growth'} onClick={()=>setSection('growth')}>Guild Dossier</button>
+        <button type="button" aria-pressed={section==='growth'} onClick={()=>navigate('growth')}>Guild Dossier</button>
       </nav>}
       {section==='members'?<>
       <header className="roster-top">
@@ -348,7 +352,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
       </div>}
       </>:section==='growth'?<MemberGrowthView onExpired={onExpired}/>:
       section==='mirror'?<MirrorWorldView officer={officer} onExpired={onExpired}/>:
- <GuildLeagueView onExpired={onExpired}/>}
+ section==='planner'?<StrategicRoster officer={officer} onExpired={onExpired} onDirtyChange={v=>{plannerDirty.current=v;}}/>:<GuildLeagueView onExpired={onExpired}/>}
     </main>
   </div>;
 }
