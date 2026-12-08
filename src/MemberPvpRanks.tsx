@@ -10,8 +10,8 @@ const roles=[
  {name:'Support',metrics:['Heal','Revive','Assist']},
  {name:'Objective specialist',metrics:['Building Damage','Flag Repair','Boss Damage','Boss Kill']}
 ] satisfies {name:string;metrics:ExportMetric[]}[];
-export function MemberPvpRanks({entry,exclude,onExclude}:{entry:PerformanceEntry;exclude:boolean;onExclude:(v:boolean)=>void}){
- const [role,setRole]=useState('All contributions'),[expanded,setExpanded]=useState(false);
+export function MemberPvpRanks({entry,exclude,onExclude,combatRole}:{entry:PerformanceEntry;exclude:boolean;onExclude:(v:boolean)=>void;combatRole?:string|null}){
+ const [role,setRole]=useState(combatRole==='DPS'?'Damage dealer':combatRole==='Tank'?'Tank':combatRole==='Healer'||combatRole==='Support'?'Support':'All contributions'),[expanded,setExpanded]=useState(false);
  const metrics=roles.find(r=>r.name===role)?.metrics??roles[0].metrics;
  const shown=expanded?performanceGroups.flatMap(g=>g.metrics):metrics;
  const rankText=(metric:ExportMetric,scope:'guild'|'class')=>{
@@ -21,7 +21,7 @@ export function MemberPvpRanks({entry,exclude,onExclude}:{entry:PerformanceEntry
  return <section className="member-performance-group member-pvp-ranks">
    <h4>PvP contribution rankings</h4>
    <p className="roster-note">{date(entry.occurredAt)} (Manila) · vs {entry.opponentGuild} · {entry.player.field==='MAIN'?'Main':'Sub'} · {entry.player.job}</p>
-   <label className="roster-field">Contribution focus<select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r.name}>{r.name}</option>)}</select></label>
+   <p className="roster-note">Initial focus follows current assigned registry role ({combatRole??'unassigned'}); not match-time role inference.</p><label className="roster-field">Contribution focus<select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r.name}>{r.name}</option>)}</select></label>
    <label className="roster-check"><input type="checkbox" checked={!exclude} onChange={e=>onExclude(!e.target.checked)}/>Include marked whales in rankings</label>
    {exclude&&entry.marked&&<p className="roster-note">This member is a marked whale; excluded from the selected ranking pool. Their recorded values remain visible.</p>}
    {!entry.allRanks?<p className="roster-note">Ranking data unavailable. Refresh after the API has been updated.</p>:<div className="roster-table-wrap"><table><thead><tr><th>Contribution</th><th>Recorded value</th><th>Guild rank</th><th>Class rank</th></tr></thead><tbody>{shown.map(m=><tr key={m}><th scope="row">{exportMetricLabel(m)}</th><td>{fmt(entry.player.metrics[m])}{entry.player.anomalies?.some(a=>a.metric===m&&a.action==='recover')&&<small>Reviewed estimate</small>}</td><td>{rankText(m,'guild')}</td><td>{rankText(m,'class')}</td></tr>)}</tbody></table></div>}

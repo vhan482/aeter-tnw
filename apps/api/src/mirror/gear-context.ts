@@ -34,3 +34,8 @@ export async function loadGearContexts(db:Pick<NodePgDatabase,'select'>,startsAt
  if(profiles.length>10000||aliases.length>10000)return new Map(ids.map(id=>[id,missing('Registry identity index exceeds review limit',snapshot)]));
  return resolveGearContexts(snapshot,startsAt,profiles,aliases,ids);
 }
+
+/** Only repair missing observations, never replace an already linked source row. */
+export function repairableGearContext(existing:GearContext|null|undefined,candidate:GearContext|null|undefined):candidate is GearContext {
+ return existing?.sourceRow==null&&existing?.gearScore==null&&existing?.job==null&&candidate!=null&&candidate.snapshotId!=null&&candidate.sourceRow!=null&&(candidate.gearScore!=null||candidate.job!=null);
+}

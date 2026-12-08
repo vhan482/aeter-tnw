@@ -8,9 +8,9 @@ function ratio(row:Subject,metric:'damage'|'cp'):Ratio|null{
  return {n:BigInt(row.damageEstimate),d:metric==='damage'?1n:BigInt(gr!)};
 }
 /** Exact, session-local descriptive ranks. Known zero counts in coverage but has no positive rank. */
-export function rankSession(rows:Subject[],excludeWhales:boolean):Map<string,MirrorRanks>{
+export function rankSession(rows:Subject[],excludeWhales:boolean,subjectId?:string):Map<string,MirrorRanks>{
  const eligible=rows.filter(r=>!excludeWhales||!r.marked);
- return new Map(rows.map(row=>{
+ return new Map(rows.filter(r=>!subjectId||r.memberId===subjectId).map(row=>{
    const job=row.gearContext?.job;
    const byClass=job?eligible.filter(r=>r.gearContext?.job===job):null;
    function metricRanks(metric:'damage'|'cp'){

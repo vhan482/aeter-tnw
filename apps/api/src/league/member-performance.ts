@@ -27,6 +27,8 @@ export function memberMatchEntries(rows:ExportRow[],name:string,whales:ReadonlyS
         return [metric,{guild:bucket(cohort),class:bucket(cohort.filter(r=>r.job===player.job))}];
       }));
     }
-    return {player,marked:whales.has(key(player)),allPeers:peers(false),nonWhalePeers:peers(true),allRanks:ranks(false),nonWhaleRanks:ranks(true)};
+    const guild=rows.filter(r=>r.guild===player.guild&&r.field===player.field);
+    const guildTotals=Object.fromEntries(metrics.map(metric=>{const known=guild.filter(r=>r.metrics[metric]!=null);return [metric,{entries:guild.length,known:known.length,total:known.reduce((sum,r)=>sum+BigInt(r.metrics[metric]!),0n).toString()}];}));
+    return {player,marked:whales.has(key(player)),allPeers:peers(false),nonWhalePeers:peers(true),allRanks:ranks(false),nonWhaleRanks:ranks(true),guildTotals};
   });
 }

@@ -10,6 +10,8 @@ import {emptyRegistryFilters,filterRegistry,registryOptions,unknownFilter,type R
 import {RivalWhalePanel,whaleRequest} from './RegistryWhalePanel';
 import type {WhaleIdentity} from './lib/league-whales';
 import {MemberPerformanceProfile} from './MemberPerformanceProfile';
+import {MemberMirrorProfile} from './MemberMirrorProfile';
+import {MemberPvpOverview} from './MemberPvpOverview';
 import {MemberGrowthView} from './MemberGrowthWorkspace';
 import { GuildLeagueView } from './GuildLeagueWorkspace';
 
@@ -305,9 +307,9 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
             <details><summary>Record details</summary><p className="roster-note">Record version: {selected.version}. Member identities are linked by stable member ID.</p></details>
             <div className="member-performance-gr"><small>Latest Dossier GR</small><strong>{knownGearScore(observations.get(selected.id))?.toLocaleString()??'—'}</strong><span>{observations.has(selected.id)&&syncPlan?.snapshot?new Date(syncPlan.snapshot.capturedAt??syncPlan.snapshot.createdAt).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'No matched latest observation'}</span></div>
             <div className="member-performance-tabs profile-navigation" role="group" aria-label="Member profile sections">{([["overview","Overview"],["league","Guild League"],["mirror","Mirror World"]] as const).map(([key,label])=><button type="button" key={key} aria-pressed={profileTab===key} onClick={()=>setProfileTab(key)}>{label}</button>)}</div>
-            {profileTab==='overview'&&<div className="roster-card profile-overview"><h3>Recorded performance</h3><p>Explore match averages, totals and progression in Guild League.</p><button type="button" onClick={()=>setProfileTab('league')}>View Guild League performance</button></div>}
-            {profileTab==='league'&&<MemberPerformanceProfile key={selected.id+":"+whaleVersion} memberId={selected.id} characterName={selected.characterName} onExpired={onExpired}/>}
-            {profileTab==='mirror'&&<p className="roster-note">Mirror World player history is planned. Reviewed results remain available in the Mirror World module.</p>}
+            {profileTab==='overview'&&<><MemberMirrorProfile key={selected.id+':pve:'+whaleVersion} memberId={selected.id} onExpired={onExpired} compact onOpen={()=>setProfileTab('mirror')}/><MemberPvpOverview key={selected.id+':pvp:'+whaleVersion} memberId={selected.id} combatRole={selected.combatRole} onExpired={onExpired} onOpen={()=>setProfileTab('league')}/></>}
+            {profileTab==='league'&&<MemberPerformanceProfile key={selected.id+":"+whaleVersion} memberId={selected.id} characterName={selected.characterName} combatRole={selected.combatRole} onExpired={onExpired}/>}
+            {profileTab==='mirror'&&<MemberMirrorProfile key={selected.id+':'+whaleVersion} memberId={selected.id} onExpired={onExpired}/>}
           </>:<div className="roster-empty-details"><div>◇</div><h2>Select a guild member</h2><p>View their current Dossier GR, saved League performance or edit roster details.</p></div>}
         </section>
       </div>

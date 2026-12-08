@@ -8,9 +8,9 @@ import { members, memberAliases, mirrorWorldBosses, mirrorWorldSessions, mirrorW
 import { actor, conflict, handleConstraint, invalid, noStore, notFound,
   reviewerOnly, wrap, type Guards } from '../ops/common.js';
 import { estimateAverageDps, estimateCharacterPower, parseDamageDisplay } from './damage.js';
-import {defaultPolicy,evaluateSession,isSupport} from './benchmarks.js';
+import {defaultPolicy,evaluateSession,isSupport,type BenchmarkPolicy} from './benchmarks.js';
 import {rankSession} from './rankings.js';
-import {loadGearContexts} from './gear-context.js';
+import {loadGearContexts,repairableGearContext} from './gear-context.js';
 import { buildMirrorTrends } from './insights.js';
 import {bossPresets,planBossPreset} from './boss-presets.js';
 
@@ -242,20 +242,19 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
     return session;
   }
 
-  app.get(base+'/sessions/:id',wrap(async(req,res)=>{
-    const id=uuid.safeParse(req.params.id);
-    if(!id.success){invalid(res);return;}
-    const session=await sessionDetail(id.data);
-    if(!session){notFound(res);return;}
-    const rows=await db.select({result:mirrorWorldResults,characterName:members.characterName})
+  async function latestBenchmarkPolicy(){
+    const [saved]=await db.select().from(mirrorBenchmarkPolicies).orderBy(desc(mirrorBenchmarkPolicies.version)).limit(1);
+    return {version:saved?.version??0,policy:saved?.policy??defaultPolicy};
+  }
+  async function sessionAnalytics(session:{id:string;durationSeconds:number},policy:BenchmarkPolicy,subjectId?:string){
+    let rows=await db.select({result:mirrorWorldResults,characterName:members.characterName})
       .from(mirrorWorldResults)
       .innerJoin(members,eq(mirrorWorldResults.memberId,members.id))
-      .where(eq(mirrorWorldResults.sessionId,id.data))
+      .where(eq(mirrorWorldResults.sessionId,session.id))
       .orderBy(mirrorWorldResults.rank,mirrorWorldResults.reviewedAt)
       .limit(501);
     const truncated=rows.length>500;
-    const [savedPolicy]=await db.select().from(mirrorBenchmarkPolicies).orderBy(desc(mirrorBenchmarkPolicies.version)).limit(1);
-    const policy=savedPolicy?.policy??defaultPolicy;
+    if(truncated&&subjectId){rows=await db.select({result:mirrorWorldResults,characterName:members.characterName}).from(mirrorWorldResults).innerJoin(members,eq(mirrorWorldResults.memberId,members.id)).where(and(eq(mirrorWorldResults.sessionId,session.id),eq(mirrorWorldResults.memberId,subjectId))).limit(1);}
     const names=[...new Set(rows.slice(0,500).map(r=>r.characterName.trim().normalize('NFC')))];
     const tags=names.length?await db.select({player:leagueWhaleTags.player}).from(leagueWhaleTags).where(and(eq(leagueWhaleTags.guild,'Aeternum'),eq(leagueWhaleTags.marked,true),inArray(leagueWhaleTags.player,names))):[];
     const markedNames=new Set(tags.map(t=>t.player));
@@ -264,11 +263,84 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
       averageDpsEstimate:estimateAverageDps(result.damageEstimate,session.durationSeconds),
       characterPower:estimateCharacterPower(result.damageEstimate,result.gearContext?.gearScore)
     }));
-    const all=truncated?null:evaluateSession(results,policy,false),nonWhale=truncated?null:evaluateSession(results,policy,true);
-    const allRanks=truncated?null:rankSession(results,false),nonWhaleRanks=truncated?null:rankSession(results,true);
-    res.json({session,truncated,benchmarkPolicy:{version:savedPolicy?.version??0,policy},results:results.map(r=>({...r,support:isSupport(r,policy),allEvaluation:all?.get(r.memberId)??null,nonWhaleEvaluation:nonWhale?.get(r.memberId)??null,allRanks:allRanks?.get(r.memberId)??null,nonWhaleRanks:nonWhaleRanks?.get(r.memberId)??null}))});
+    const all=truncated?null:evaluateSession(results,policy,false,subjectId),nonWhale=truncated?null:evaluateSession(results,policy,true,subjectId);
+    const allRanks=truncated?null:rankSession(results,false,subjectId),nonWhaleRanks=truncated?null:rankSession(results,true,subjectId);
+
+    return {truncated,results:results.filter(r=>!subjectId||r.memberId===subjectId).map(r=>({...r,support:isSupport(r,policy),allEvaluation:all?.get(r.memberId)??null,nonWhaleEvaluation:nonWhale?.get(r.memberId)??null,allRanks:allRanks?.get(r.memberId)??null,nonWhaleRanks:nonWhaleRanks?.get(r.memberId)??null}))};
+  }
+
+  app.get(base+'/sessions/:id',wrap(async(req,res)=>{
+    const id=uuid.safeParse(req.params.id);
+    if(!id.success){invalid(res);return;}
+    const session=await sessionDetail(id.data);
+    if(!session){notFound(res);return;}
+    const benchmarkPolicy=await latestBenchmarkPolicy();
+    res.json({session,benchmarkPolicy,...await sessionAnalytics(session,benchmarkPolicy.policy)});
   }));
 
+  // Stable member UUID, bounded history. Never return other players' rows.
+  app.get(base+'/member-performance/:memberId',wrap(async(req,res)=>{
+    const id=uuid.safeParse(req.params.memberId);
+    const query=z.object({bossId:uuid.optional(),limit:z.coerce.number().int().min(1).max(40).default(20)}).strict().safeParse(req.query);
+    if(!id.success||!query.success){invalid(res);return;}
+    const [member]=await db.select({id:members.id,characterName:members.characterName}).from(members).where(eq(members.id,id.data)).limit(1);
+    if(!member){notFound(res);return;}
+    const bosses=await db.selectDistinct({id:mirrorWorldBosses.id,name:mirrorWorldBosses.name}).from(mirrorWorldResults)
+      .innerJoin(mirrorWorldSessions,eq(mirrorWorldResults.sessionId,mirrorWorldSessions.id))
+      .innerJoin(mirrorWorldBosses,eq(mirrorWorldSessions.bossId,mirrorWorldBosses.id))
+      .where(eq(mirrorWorldResults.memberId,id.data)).orderBy(mirrorWorldBosses.name).limit(250);
+    const found=await db.select({id:mirrorWorldSessions.id,bossId:mirrorWorldSessions.bossId,bossName:mirrorWorldBosses.name,startsAt:mirrorWorldSessions.startsAt,durationSeconds:mirrorWorldSessions.durationSeconds,rotation:mirrorWorldSessions.rotation})
+      .from(mirrorWorldResults).innerJoin(mirrorWorldSessions,eq(mirrorWorldResults.sessionId,mirrorWorldSessions.id))
+      .innerJoin(mirrorWorldBosses,eq(mirrorWorldSessions.bossId,mirrorWorldBosses.id))
+      .where(and(eq(mirrorWorldResults.memberId,id.data),query.data.bossId?eq(mirrorWorldSessions.bossId,query.data.bossId):undefined))
+      .orderBy(desc(mirrorWorldSessions.startsAt),desc(mirrorWorldSessions.id)).limit(query.data.limit+1);
+    const benchmarkPolicy=await latestBenchmarkPolicy();
+    const entries=[];
+    for(const session of found.slice(0,query.data.limit)){
+      const detail=await sessionAnalytics(session,benchmarkPolicy.policy,id.data);
+      const result=detail.results[0];
+      if(result)entries.push({session,result,truncated:detail.truncated});
+    }
+    res.json({member,bosses,entries,benchmarkPolicyVersion:benchmarkPolicy.version,hasMore:found.length>query.data.limit});
+  }));
+
+  // Explicit reviewed association for legacy or previously unmatched rows.
+  app.get(base+'/sessions/:id/gear-review',reviewerOnly,wrap(async(req,res)=>{
+    const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
+    const session=await sessionDetail(id.data);if(!session){notFound(res);return;}
+    const rows=await db.select({result:mirrorWorldResults,characterName:members.characterName}).from(mirrorWorldResults)
+      .innerJoin(members,eq(mirrorWorldResults.memberId,members.id)).where(eq(mirrorWorldResults.sessionId,id.data)).orderBy(mirrorWorldResults.rank,mirrorWorldResults.id).limit(501);
+    if(rows.length>500){res.status(422).json({error:'Session exceeds historical review limit'});return;}
+    const missing=rows.filter(r=>r.result.gearContext?.sourceRow==null&&r.result.gearContext?.gearScore==null&&r.result.gearContext?.job==null);
+    const contexts=await loadGearContexts(db,session.startsAt,missing.map(r=>r.result.memberId));
+    res.json({missing:missing.length,candidates:missing.flatMap(({result,characterName})=>{
+      const context=contexts.get(result.memberId);
+      return repairableGearContext(result.gearContext,context)?[{id:result.id,version:result.version,characterName,memberId:result.memberId,context}]:[];
+    })});
+  }));
+  app.post(base+'/sessions/:id/gear-review',guards.csrf,reviewerOnly,wrap(async(req,res)=>{
+    const id=uuid.safeParse(req.params.id);
+    const body=z.object({reviewed:z.literal(true),reason:z.string().trim().min(5).max(1000),rows:z.array(z.object({id:uuid,version:z.number().int().min(1),snapshotId:uuid,sourceRow:z.number().int().min(2).max(1001)}).strict()).min(1).max(200)}).strict().safeParse(req.body);
+    if(!id.success||!body.success||new Set(body.data.rows.map(r=>r.id)).size!==body.data.rows.length){invalid(res);return;}
+    const requested=body.data.rows;
+    const updated=await db.transaction(async tx=>{
+      const [session]=await tx.select({startsAt:mirrorWorldSessions.startsAt}).from(mirrorWorldSessions).where(eq(mirrorWorldSessions.id,id.data)).for('update');
+      if(!session)return 'missing' as const;
+      const rows=await tx.select().from(mirrorWorldResults).where(and(eq(mirrorWorldResults.sessionId,id.data),inArray(mirrorWorldResults.id,requested.map(r=>r.id)))).for('update');
+      if(rows.length!==requested.length)return 'conflict' as const;
+      const contexts=await loadGearContexts(tx,session.startsAt,rows.map(r=>r.memberId));
+      const plans=rows.map(row=>({row,choice:requested.find(r=>r.id===row.id)!,context:contexts.get(row.memberId)}));
+      if(plans.some(({row,choice,context})=>row.version!==choice.version||!repairableGearContext(row.gearContext,context)||context.snapshotId!==choice.snapshotId||context.sourceRow!==choice.sourceRow))return 'conflict' as const;
+      for(const {row,context} of plans){
+        await tx.update(mirrorWorldResults).set({gearContext:context!,version:sql`${mirrorWorldResults.version}+1`}).where(eq(mirrorWorldResults.id,row.id));
+        await tx.insert(mirrorWorldResultHistory).values({resultId:row.id,before:{gearContext:row.gearContext},after:{gearContext:context},reason:body.data.reason,changedBy:actor(res).id});
+      }
+      return rows.length;
+    });
+    if(updated==='missing'){notFound(res);return;}
+    if(updated==='conflict'){conflict(res);return;}
+    res.json({updated});
+  }));
 
   /** Roster identities and historic aliases for the local OCR review dialog.
    * Human matching remains mandatory if a detected name is ambiguous.
