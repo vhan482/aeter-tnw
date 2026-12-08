@@ -122,6 +122,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
     finally{setWhaleBusy(false);}
   }
   const observations=useMemo(()=>new Map((syncPlan?.entries??[]).filter(r=>r.state==='matched'&&r.memberId).map(r=>[r.memberId!,r.row])),[syncPlan]);
+  const membershipCandidates=syncPlan?.snapshot?members.filter(m=>isFormer(m.memberStatus)?observations.has(m.id):!observations.has(m.id)):[];
   const selected=members.find(m=>m.id===selectedId)||null;
   const filtered=useMemo(()=>filterRegistry(members,observations,whaleReady?filters:{...filters,whale:''},whaleNames),[members,observations,filters,whaleNames,whaleReady]);
   const filterOptions=useMemo(()=>({job:registryOptions(members,observations,'job'),role:registryOptions(members,observations,'role'),position:registryOptions(members,observations,'position')}),[members,observations]);
@@ -257,6 +258,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
       <div hidden={!!selected||adding||editing}>
       <RegistryClassComposition members={members} observations={observations} total={total} loading={loading} snapshotAvailable={!!syncPlan?.snapshot} selectedClass={filters.status==='ACTIVE'?filters.job:null} onClass={key=>{setFilters({...emptyRegistryFilters,status:'ACTIVE',job:key});setRegistryPage(0);}}/>
       <RegistrySnapshotSync onExpired={onExpired} onPlan={setSyncPlan} onSynced={()=>loadMembers()} refreshToken={syncRefresh}/>
+      {syncPlan?.snapshot&&membershipCandidates.length>0&&<details className="roster-card officer-secondary"><summary>Review possible membership changes ({membershipCandidates.length})</summary><p className="roster-note">Compare the latest Dossier with the registry. A missing exact match does not prove departure; the source may be partial or the player may have renamed. A former member appearing in a snapshot does not prove rejoining. Review evidence and record confirmed changes on the member profile.</p><div className="roster-table-wrap"><table><thead><tr><th>Player</th><th>Current status</th><th>Snapshot observation</th><th></th></tr></thead><tbody>{membershipCandidates.map(m=><tr key={m.id}><td>{m.characterName}</td><td>{labels[m.memberStatus]}</td><td>{observations.has(m.id)?'Present in latest snapshot':'No exact registry match in latest snapshot'}</td><td><button type="button" onClick={()=>{setSelectedId(m.id);setAdding(false);setEditing(false);setProfileTab('overview');}}>Review profile</button></td></tr>)}</tbody></table></div></details>}
       </div>
       <div className="roster-layout registry-wide">
         <section className="roster-card roster-registry" hidden={!!selected||adding||editing}>
