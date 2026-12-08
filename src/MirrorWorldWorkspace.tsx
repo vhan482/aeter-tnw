@@ -19,7 +19,7 @@ type Detail={session:Session;results:Result[]};
 const root='/api/management/mirror-world';
 function localDateTime(){
   const now=new Date();
-  return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  return new Date(now.getTime()+8*60*60000).toISOString().slice(0,16);
 }
 function message(error:unknown){return error instanceof Error?error.message:'Unable to complete the request';}
 async function api<T>(path:string,init:RequestInit={},onExpired?:()=>void):Promise<T>{
@@ -32,7 +32,7 @@ async function api<T>(path:string,init:RequestInit={},onExpired?:()=>void):Promi
 }
 const empty={memberId:'',rank:'',damageRaw:'',sourceReference:'',reviewed:false,reason:''};
 function formatDamage(value:string){try{return BigInt(value).toLocaleString('en-US');}catch{return value;}}
-function dateLabel(instant:string){return new Date(instant).toLocaleString('en-PH',{dateStyle:'medium',timeStyle:'short'});}
+function dateLabel(instant:string){return new Date(instant).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'});}
 
 export function MirrorWorldView({officer,onExpired}:Context){
   const [bosses,setBosses]=useState<Boss[]>([]);
@@ -40,6 +40,9 @@ export function MirrorWorldView({officer,onExpired}:Context){
   const [sessions,setSessions]=useState<Session[]>([]);
   const [members,setMembers]=useState<Member[]>([]);
   const [selected,setSelected]=useState('');
+  const [viewBoss,setViewBoss]=useState('');
+  const [recordOpen,setRecordOpen]=useState(false),[manualOpen,setManualOpen]=useState(false);
+  const initialSelection=useRef(false);
   const [detail,setDetail]=useState<Detail|null>(null);
   const [bossName,setBossName]=useState('');
   const [bossId,setBossId]=useState('');
@@ -65,7 +68,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
     ]);
     setPresets(p.presets);setBosses(b.bosses);setSessions(s.sessions);setMembers(m.members);
     setBossId(old=>old||b.bosses[0]?.id||'');
-    setSelected(old=>old||s.sessions[0]?.id||'');
+    if(!initialSelection.current){initialSelection.current=true;const first=[...s.sessions].sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt))[0];setSelected(first?.id??'');setViewBoss(first?.bossId??b.bosses[0]?.id??'');if(first)setBossId(first.bossId);}
   },[onExpired]);
   const refreshDetail=useCallback(async(id:string)=>{
     const request=++detailRequest.current;
@@ -98,9 +101,11 @@ export function MirrorWorldView({officer,onExpired}:Context){
     await refresh();setBossId(data.boss.id);setBossName('');
     setNotice('Boss added. Its race, size and element are unknown until verified.');
   });}
+  function chooseBoss(id:string){if(busy||importBusy)return;if((recordOpen||manualOpen)&&!window.confirm('Switch boss and discard any unsaved result entry?'))return;setRecordOpen(false);setManualOpen(false);resetResult();setViewBoss(id);setBossId(id);setSelected([...sessions].filter(s=>s.bossId===id).sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt))[0]?.id??'');}
+  function chooseSession(id:string){if(busy||importBusy)return;if((recordOpen||manualOpen)&&!window.confirm('Switch session and discard any unsaved result entry?'))return;setRecordOpen(false);setManualOpen(false);resetResult();setSelected(id);}
   function addSession(e:FormEvent){e.preventDefault();void execute(async()=>{
     if(!bossId)throw new Error('Choose an existing boss first');
-    const dateObj=new Date(date);
+    const dateObj=new Date(date+':00+08:00');
     if(Number.isNaN(dateObj.getTime()))throw new Error('Select a valid event time');
     const data=await api<{session:Session}>(root+'/sessions',{
       method:'POST',body:JSON.stringify({
@@ -108,11 +113,11 @@ export function MirrorWorldView({officer,onExpired}:Context){
         rotation:rotation.trim()||null
       })
     },onExpired);
-    await refresh();setSelected(data.session.id);setRotation('');
+    await refresh();setViewBoss(bossId);setSelected(data.session.id);setRotation('');setRecordOpen(true);setManualOpen(false);
     setNotice('Mirror World session created. Review individual results before saving.');
   });}
   function editResult(r:Result){
-    setEditing(r);setScreenshot(null);
+    if(importBusy||busy)return;setManualOpen(true);setEditing(r);setScreenshot(null);
     setForm({memberId:r.memberId,rank:r.rank===null?'':String(r.rank),
       damageRaw:r.damageRaw,sourceReference:r.sourceReference,reviewed:false,reason:''});
     setError('');setNotice('');
@@ -139,7 +144,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
     }
     await refreshDetail(selected);resetResult();
     setNotice(image?'Reviewed result saved with private screenshot. Image bytes expire after 7 days.':
-      'Reviewed result saved in PostgreSQL.');
+      'Reviewed result saved.');
   });}
 
   return <div className="mirror-world">
@@ -150,28 +155,58 @@ export function MirrorWorldView({officer,onExpired}:Context){
     {error&&<p className="phase-error" role="alert">{error}</p>}
     {notice&&<p className="phase-success" role="status">{notice}</p>}
     <section className="roster-card mirror-preset-catalog">
-      <div className="roster-card-title"><div><h2>Mirror World boss presets</h2><p>Element, race, size and monster level from the supplied TNW boss panels.</p></div>{officer.role!=='CLERK'&&<button type="button" className="roster-primary" disabled={busy||!presets.some(p=>p.status==='new'||p.status==='incomplete')} onClick={installPresets}>Install / complete presets</button>}</div>
-      <div className="mirror-preset-grid">{presets.map(p=><button key={p.key} type="button" disabled={!p.bossId||busy} aria-pressed={!!p.bossId&&bossId===p.bossId} onClick={()=>{if(p.bossId)setBossId(p.bossId);}}>
-        <strong>{p.name}</strong><small>Lv. {p.monsterLevel}</small><span>{p.element} · {p.race} · {p.size}</span><small>{p.status==='ready'?'Ready':p.status==='new'?'Not installed':p.status==='incomplete'?'Missing metadata':p.status==='ambiguous'?'Duplicate names — review':'Existing metadata differs — review'}</small>
+      <div className="roster-card-title"><div><h2>Choose a boss</h2><p>View results by encounter.</p></div>{officer.role!=='CLERK'&&<button type="button" className="roster-primary" disabled={busy||importBusy||!presets.some(p=>p.status==='new'||p.status==='incomplete')} onClick={installPresets}>Install / complete presets</button>}</div>
+      <div className="mirror-preset-grid">{presets.map(p=><button key={p.key} type="button" disabled={!p.bossId||busy||importBusy} aria-pressed={!!p.bossId&&viewBoss===p.bossId} onClick={()=>{if(p.bossId)chooseBoss(p.bossId);}}>
+        <strong>{p.name}</strong><small>Lv. {p.monsterLevel}</small><span>{p.element} · {p.race} · {p.size}</span><small>{p.status==='ready'?'':p.status==='new'?'Not installed':p.status==='incomplete'?'Missing metadata':p.status==='ambiguous'?'Duplicate names — review':'Existing metadata differs — review'}</small>
       </button>)}</div>
-      <p className="roster-note">Setup adds missing bosses and fills missing attributes on matching records. Existing non-null attributes, element levels and saved sessions remain unchanged. Officers must resolve conflicts using audited boss editing. Monster level is reference-only, not elemental level.</p>
+      <details><summary>Boss preset information</summary><p className="roster-note">Setup adds missing bosses and fills missing attributes on matching records. Existing non-null attributes, element levels and saved sessions remain unchanged. Officers must resolve conflicts using audited boss editing. Monster level is reference-only, not elemental level.</p></details>
     </section>
-    <div className="mirror-layout">
-      <section className="roster-card">
-        <h2>Boss catalog</h2>
+    <section className="roster-card">
+      <div className="roster-card-title"><div><h2>Session results</h2><p>Choose a recorded session for this boss.</p></div></div>
+      <label className="roster-field">Boss<select value={viewBoss} disabled={busy||importBusy} onChange={e=>chooseBoss(e.target.value)}><option value="">Choose boss</option>{bosses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+      <label className="roster-field">Session (Manila)<select disabled={busy||importBusy} value={selected} onChange={e=>chooseSession(e.target.value)}><option value="">Choose session</option>{sessions.filter(s=>s.bossId===viewBoss).map(s=><option key={s.id} value={s.id}>{dateLabel(s.startsAt)} · {s.durationSeconds}s</option>)}</select></label>
+      {!selected?<p className="roster-note">No session selected. Choose a saved session or record results below. History is limited to the latest 100 sessions across bosses.</p>:detail?.session.id!==selected?<p role="status">Loading session results…</p>:<div className="mirror-session-summary"><h3>{detail.session.bossName}</h3><p>{dateLabel(detail.session.startsAt)} (Manila) · {detail.session.durationSeconds}s · {detail.results.length} reviewed players</p><small>Damage totals are screenshot observations. Average DPS is an estimate.</small></div>}
+    </section>
+    {detail?.session.id===selected&&detail.session.bossId===viewBoss&&<section className="roster-card">
+        <h2>Damage leaderboard</h2><p>Reviewed results for the selected session.</p>
+        {!detail.results.length&&<p className="roster-note">No reviewed results yet. Missing ranks are not zero scores.</p>}
+        <div className="mirror-results">
+          {detail.results.map(r=><div key={r.id} className="mirror-result">
+            <div><strong>{r.rank===null?'—':`#${r.rank}`} · {r.characterName}</strong>
+              <small>{r.approximate?'Approximate rounded screenshot total':'Displayed total'}</small></div>
+            <div className="mirror-numbers">
+              <strong>{r.damageRaw}</strong><span>≈ {formatDamage(r.damageEstimate)} damage</span>
+              <details><summary>Result details</summary><small>{r.sourceReference} · version {r.version}</small><span>≈ {r.averageDpsEstimate} average DPS</span>
+              {r.evidenceUploadId&&<a target="_blank" rel="noopener noreferrer"
+                href={'/api/management/attendance/evidence/'+r.evidenceUploadId+'/file'}>
+                View private screenshot (7-day window)</a>}</details>
+              <button type="button" disabled={busy||importBusy} onClick={()=>editResult(r)}>Correct</button>
+            </div>
+          </div>)}
+        </div>
+      </section>}
+    <details className="roster-card officer-secondary"><summary>Historical performance & boss information</summary>
+<MirrorBossInsights bosses={bosses} members={members}
+      activeBossId={viewBoss} role={officer.role}
+      refreshCounter={refreshCounter} onExpired={onExpired}
+      onBossUpdated={async()=>{await refresh();if(selected)await refreshDetail(selected);}} />
+    </details>
+    <section className="roster-card"><div className="roster-card-title"><div><h2>Record Mirror World results</h2><p>Create a session or add reviewed screenshots to the selected session.</p></div><button type="button" className="roster-primary" disabled={busy||importBusy} aria-expanded={recordOpen} onClick={()=>{if(recordOpen&&!window.confirm('Close intake and discard any unsaved screenshot candidates?'))return;setRecordOpen(v=>!v);}}>{recordOpen?'Close intake':'+ Record results'}</button></div></section>
+    {recordOpen&&<>
+<section className="roster-card">
+        <h2>New session</h2>
         <p className="roster-note">Use the preset catalog above. Custom boss creation is available for future encounters.</p>
         {officer.role!=='CLERK'&&<details><summary>Add custom boss</summary><form className="mirror-form" onSubmit={addBoss}>
           <label>Boss name<input value={bossName} maxLength={100} required
             onChange={e=>setBossName(e.target.value)} placeholder="Enter verified boss name"/></label>
-          <button className="roster-primary" disabled={busy}>Add boss</button>
+          <button className="roster-primary" disabled={busy||importBusy}>Add boss</button>
         </form></details>}
-        <h2>New session</h2>
         <form className="mirror-form" onSubmit={addSession}>
           <label>Boss<select required value={bossId} onChange={e=>setBossId(e.target.value)}>
             <option value="">Select boss</option>
             {bosses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
           </select></label>
-          <label>Event date & time<input type="datetime-local" required value={date}
+          <label>Event date & time (Manila)<input type="datetime-local" required value={date}
             onChange={e=>setDate(e.target.value)}/></label>
           <label>Duration (seconds, tentative 600s default; verify)<input type="number" min={60} max={7200} step={1}
             value={duration} onChange={e=>setDuration(e.target.value)}/></label>
@@ -180,28 +215,11 @@ export function MirrorWorldView({officer,onExpired}:Context){
           <button className="roster-primary" disabled={busy||importBusy||!bossId}>Create session</button>
         </form>
       </section>
-      <section className="roster-card">
-        <h2>Sessions</h2>
-        {!sessions.length&&<p className="roster-note">No Mirror World sessions recorded yet.</p>}
-        <div className="mirror-sessions">{sessions.map(s=><button key={s.id} type="button"
-          disabled={busy||importBusy} className={selected===s.id?'mirror-active':''} onClick={()=>{setSelected(s.id);resetResult();}}>
-          <strong>{s.bossName}</strong><span>{dateLabel(s.startsAt)} · {s.durationSeconds}s</span>
-        </button>)}</div>
-        {detail&&<div className="mirror-session-summary">
-          <h3>{detail.session.bossName}</h3>
-          <p>{dateLabel(detail.session.startsAt)} · {detail.session.durationSeconds}s · {detail.results.length} reviewed rows</p>
-          <small>Average DPS is a duration-based estimate, not the game's raw DPS value.</small>
-        </div>}
-      </section>
-    </div>
-    <MirrorBossInsights bosses={bosses} members={members}
-      activeBossId={detail?.session.bossId??bossId} role={officer.role}
-      refreshCounter={refreshCounter} onExpired={onExpired}
-      onBossUpdated={async()=>{await refresh();if(selected)await refreshDetail(selected);}} />
-    {detail?.session.id===selected&&<MirrorOcrReview key={selected} sessionId={detail.session.id} existing={detail.results}
+{detail?.session.id===selected&&<MirrorOcrReview key={selected} sessionId={detail.session.id} existing={detail.results}
       onExpired={onExpired} onBusyChange={setImportBusy} onSaved={()=>refreshDetail(detail.session.id)} />}
-    {detail?.session.id===selected&&<div className="mirror-layout">
-      <section className="roster-card">
+    </>}
+    {detail?.session.id===selected&&<div className="roster-row-actions"><button type="button" disabled={busy||importBusy} aria-expanded={manualOpen} onClick={()=>{if(manualOpen&&!window.confirm('Discard unsaved manual result entry?'))return;resetResult();setManualOpen(v=>!v);}}>{manualOpen?'Close manual entry':'Enter a result manually'}</button></div>}
+{detail?.session.id===selected&&manualOpen&&<section className="roster-card">
         <h2>{editing?'Correct reviewed result':'Record player result'}</h2>
         <p className="roster-note">Use manual entry or the screenshot reader above. Verify every value against the original image before saving.</p>
         <form className="mirror-form" onSubmit={saveResult}>
@@ -234,26 +252,6 @@ export function MirrorWorldView({officer,onExpired}:Context){
             {editing&&<button type="button" onClick={resetResult}>Cancel</button>}
           </div>
         </form>
-      </section>
-      <section className="roster-card">
-        <h2>Reviewed leaderboard</h2>
-        {!detail.results.length&&<p className="roster-note">No reviewed results yet. Missing ranks are not zero scores.</p>}
-        <div className="mirror-results">
-          {detail.results.map(r=><div key={r.id} className="mirror-result">
-            <div><strong>{r.rank===null?'—':`#${r.rank}`} · {r.characterName}</strong>
-              <small>{r.sourceReference} · version {r.version}</small>
-              <small>{r.approximate?'Approximate rounded screenshot total':'Displayed total'}</small></div>
-            <div className="mirror-numbers">
-              <strong>{r.damageRaw}</strong><span>≈ {formatDamage(r.damageEstimate)} damage</span>
-              <span>≈ {r.averageDpsEstimate} average DPS</span>
-              {r.evidenceUploadId&&<a target="_blank" rel="noopener noreferrer"
-                href={'/api/management/attendance/evidence/'+r.evidenceUploadId+'/file'}>
-                View private screenshot (7-day window)</a>}
-              <button type="button" onClick={()=>editResult(r)}>Correct</button>
-            </div>
-          </div>)}
-        </div>
-      </section>
-    </div>}
+      </section>}
   </div>;
 }
