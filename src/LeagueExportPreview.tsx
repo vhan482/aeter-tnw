@@ -5,6 +5,8 @@ import { LeagueClassPerformance } from './LeagueClassPerformance';
 import {whaleKey,type WhaleIdentity} from './lib/league-whales';
 import {LeagueAnomalyReview} from './LeagueAnomalyReview';
 import { LeaguePlayerReview } from './LeaguePlayerReview';
+import {GuildAffiliation,LeagueJob,LeagueGuildComparison} from './LeagueGuildComparison';
+import {guildSide} from './lib/league-guild-comparison';
 import {LeagueNotableMentions} from './LeagueNotableMentions';
 type Match={id:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null};
 type Saved={id:string;matchId:string;originalName:string;rowCount:number;createdAt:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null;uploader:string|null;sha256:string;bytes:number;notes:string|null};
@@ -171,7 +173,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
         <div className="league-analysis-heading">
           <div className="league-analysis-identity">
             <span className="roster-eyebrow">MATCH ANALYSIS</span>
-            <h2>Aeternum <span>vs</span> {opponent}</h2>
+            <h2><span className="league-team-home">Aeternum</span> <span>vs</span> <span className="league-team-opponent">{opponent}</span></h2>
             <p className="league-analysis-meta">{saved?dateLabel(saved.occurredAt)+' (Manila)':'Unsaved match preview'} · {rows.length} battlefield entries{anomalyCount>0?' · '+anomalyCount+' unusual values':''}{saved?.stage&&saved.stage!=='OTHER'?' · '+saved.stage.toLowerCase().replace(/^./,s=>s.toUpperCase()):''}</p>
           </div>
           <div className="league-analysis-actions">
@@ -191,7 +193,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
       <details><summary>View original data rows ({rows.length})</summary>
         <p className="roster-note">Damage Taken corresponds to the original Endure column. Source workbook is unchanged.</p>
         <div className="league-merged-table"><table><thead><tr><th>Field</th>{exportHeaders.map(h=><th key={h}>{exportMetricLabel(h)}</th>)}</tr></thead><tbody>
-        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row}><td>{r.field}</td><td>{r.guild}</td><td>{r.player}</td><td>{r.job}</td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}{r.anomalies?.find(a=>a.metric===h)&&<small className="league-anomaly-marker">{r.anomalies.find(a=>a.metric===h)?.action==='recover'?'Estimate':'Excluded'}</small>}</td>)}</tr>)}
+        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row} data-guild-side={guildSide(r.guild,opponent)}><td>{r.field}</td><td><GuildAffiliation guild={r.guild} opponent={opponent}/></td><td>{r.player}</td><td><LeagueJob job={r.job}/></td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}{r.anomalies?.find(a=>a.metric===h)&&<small className="league-anomaly-marker">{r.anomalies.find(a=>a.metric===h)?.action==='recover'?'Estimate':'Excluded'}</small>}</td>)}</tr>)}
         </tbody></table></div>
         <div className="league-export-controls"><button type="button" disabled={rowPage===0} onClick={()=>setRowPage(v=>v-1)}>Previous rows</button><span>{rowPage*50+1}–{Math.min(rows.length,(rowPage+1)*50)} of {rows.length}</span><button type="button" disabled={(rowPage+1)*50>=rows.length} onClick={()=>setRowPage(v=>v+1)}>Next rows</button></div>
       </details>
@@ -200,7 +202,8 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
           </details>
         </div>
       </section>
-      {saved&&<div className="league-dashboard-counts">{(['MAIN','SUB'] as const).map(f=>{const counts=lineup(rows,f,opponent).totals;return <div key={f}><small>{f==='MAIN'?'Main battlefield':'Sub battlefield'}</small><strong>{counts[0]} <span>vs</span> {counts[1]}</strong><small>Aeternum / {opponent}</small></div>;})}</div>}
+      {saved&&<div className="league-dashboard-counts">{(['MAIN','SUB'] as const).map(f=>{const counts=lineup(rows,f,opponent).totals;return <div key={f}><small>{f==='MAIN'?'Main battlefield':'Sub battlefield'}</small><strong><span className="league-team-home">{counts[0]}</span> <span>vs</span> <span className="league-team-opponent">{counts[1]}</span></strong><small>Aeternum / {opponent}</small></div>;})}</div>}
+      {saved&&<LeagueGuildComparison rows={rows} field={field} opponent={opponent} onField={chooseField}/>}
       {saved&&<LeagueNotableMentions key={saved.id} rows={rows} opponent={opponent} field={field} onField={chooseField} whaleKeys={whaleReady?whaleState.keys:new Set<string>()} whaleReady={whaleReady} whaleError={whaleState.id===savedId?whaleState.error:''} onReloadWhales={()=>setWhaleReload(v=>v+1)}/>}
       <div className="league-dashboard-detail-toggle"><div><strong>Detailed battle analysis</strong><small>Compare class lineups, contribution metrics and individual players.</small></div><button type="button" aria-expanded={analysisOpen} aria-controls="league-detailed-analysis" onClick={()=>setAnalysisOpen(v=>!v)}>{analysisOpen?'Hide battle analysis':'View battle analysis'}</button></div>
       <div id="league-detailed-analysis" hidden={!analysisOpen}>
@@ -210,7 +213,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
           <div className="league-field-switch" role="group" aria-label="Battlefield">
             {([['MAIN','Main'],['SUB','Sub'],['ALL','Combined']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={field===value} onClick={()=>chooseField(value)}>{label}</button>)}
           </div>
-          <div className="league-analysis-quick-stats" aria-live="polite"><strong>Aeternum {result.totals[0]}</strong><span>·</span><strong>{opponent} {result.totals[1]}</strong><small>battlefield entries</small></div>
+          <div className="league-analysis-quick-stats" aria-live="polite"><strong className="league-team-home">Aeternum {result.totals[0]}</strong><span>·</span><strong className="league-team-opponent">{opponent} {result.totals[1]}</strong><small>battlefield entries</small></div>
         </div>
 
           <details className="league-analysis-disclosure league-sticky-settings" ref={settingsRef}>
@@ -239,12 +242,12 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
       <div className="member-performance-tabs league-analysis-tabs" role="group" aria-label="Battle analysis sections">{([["lineup","Class lineup"],["class","Class performance"],["players","Player performance"]] as const).map(([key,label])=><button type="button" key={key} aria-pressed={analysisTab===key} onClick={()=>setAnalysisTab(key)}>{label}</button>)}</div>
       <div hidden={analysisTab!=='lineup'}>
       <h3 className="league-lineup-title">Class lineup comparison</h3>
-      <div className="league-export-grid league-export-heading"><strong>{reverse?opponent:'Aeternum'} · {result.totals[reverse?1:0]}</strong><strong>Class</strong><strong>{reverse?'Aeternum':opponent} · {result.totals[reverse?0:1]}</strong></div>
+      <div className="league-export-grid league-export-heading"><strong className={reverse?"league-team-opponent":"league-team-home"}>{reverse?opponent:'Aeternum'} · {result.totals[reverse?1:0]}</strong><strong>Class</strong><strong className={reverse?"league-team-home":"league-team-opponent"}>{reverse?'Aeternum':opponent} · {result.totals[reverse?0:1]}</strong></div>
       {classes.map(r=>{
         const left=reverse?r.other:r.own,right=reverse?r.own:r.other,li=reverse?1:0,ri=reverse?0:1;
         return <div key={r.job} className="league-export-grid">
           <div className="league-export-left"><span>{fmt(left,li)}</span><div className="league-export-track"><div className={li===0?'league-export-own':'league-export-other'} style={{width:val(left,li)/max*100+'%'}}/></div></div>
-          <div className="league-export-job"><strong>{r.job}</strong><small>{r.own===r.other?'Equal count':Math.abs(r.own-r.other)+' more '+(r.own>r.other?'Aeternum':opponent)}</small></div>
+          <div className="league-export-job"><strong><LeagueJob job={r.job}/></strong><small>{r.own===r.other?'Equal count':Math.abs(r.own-r.other)+' more '+(r.own>r.other?'Aeternum':opponent)}</small></div>
           <div><span>{fmt(right,ri)}</span><div className="league-export-track"><div className={ri===0?'league-export-own':'league-export-other'} style={{width:val(right,ri)/max*100+'%'}}/></div></div>
         </div>;
       })}
@@ -287,7 +290,7 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
       <details><summary>Review extracted player rows ({rows.length})</summary>
         <p className="roster-note">Damage Taken corresponds to the original Endure column. Source workbook is unchanged.</p>
         <div className="league-merged-table"><table><thead><tr><th>Field</th>{exportHeaders.map(h=><th key={h}>{exportMetricLabel(h)}</th>)}</tr></thead><tbody>
-        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row}><td>{r.field}</td><td>{r.guild}</td><td>{r.player}</td><td>{r.job}</td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}{r.anomalies?.find(a=>a.metric===h)&&<small className="league-anomaly-marker">{r.anomalies.find(a=>a.metric===h)?.action==='recover'?'Estimate':'Excluded'}</small>}</td>)}</tr>)}
+        {rows.slice(rowPage*50,rowPage*50+50).map(r=><tr key={r.field+':'+r.row} data-guild-side={guildSide(r.guild,opponent)}><td>{r.field}</td><td><GuildAffiliation guild={r.guild} opponent={opponent}/></td><td>{r.player}</td><td><LeagueJob job={r.job}/></td>{exportHeaders.slice(3).map(h=><td key={h}>{r.metrics[h]===null?'—':r.metrics[h]?.toLocaleString('en-US')??'—'}{r.anomalies?.find(a=>a.metric===h)&&<small className="league-anomaly-marker">{r.anomalies.find(a=>a.metric===h)?.action==='recover'?'Estimate':'Excluded'}</small>}</td>)}</tr>)}
         </tbody></table></div>
         <div className="league-export-controls"><button type="button" disabled={rowPage===0} onClick={()=>setRowPage(v=>v-1)}>Previous rows</button><span>{rowPage*50+1}–{Math.min(rows.length,(rowPage+1)*50)} of {rows.length}</span><button type="button" disabled={(rowPage+1)*50>=rows.length} onClick={()=>setRowPage(v=>v+1)}>Next rows</button></div>
       </details>

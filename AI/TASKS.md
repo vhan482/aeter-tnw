@@ -259,3 +259,7 @@ MEM-01/02: dated member lifecycle, current/former filters, current roster CSV, M
 
 - Implement primary Guild League selector, Combined/Main/Sub scope, role-specific metrics, selected metric sorting/threshold, historical party totals with member coverage and optional PvE reference. Preserve saved formations and permissions. Unit and API regression tests added; CI and browser acceptance pending.
 - Historical multi-match averages, class-relative contribution ranking, availability and tactical composition advice remain ORG-03 follow-ups; maps remain ORG-02.
+
+## INT-01 — Home/opponent distinction
+
+Implemented source-row and player-review styling, quick affiliation controls, class icons in League player/class views, notable mentions accents, match-level side-by-side totals and existing class lineup comparison color consistency. Frontend-only; CI and browser acceptance pending. Historical opponent scouting deferred. No change to roster enrollment, authorization, exports or schema.

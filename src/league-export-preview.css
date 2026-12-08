@@ -212,3 +212,44 @@
 
 /* Six highlights in balanced rows; keep sufficient room for names and large values. */
 .league-dashboard .league-notable-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.league-notable-context{color:#9bb0ca;font-size:11px}.league-notable-method{font-size:12px;color:#a8bbd1;margin-top:10px}.league-notable-method summary{cursor:pointer}.league-notable-field .member-performance-tabs{flex-wrap:wrap}@media(max-width:1200px){.league-dashboard .league-notable-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:740px){.league-dashboard .league-notable-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Guild allegiance and job-class color are independent visual dimensions. */
+.league-export-preview{--league-home:#e5c27c;--league-rival:#ed929b;--league-rival-bar:#c35c68}
+.league-export-preview [data-guild-side="home"]{--guild-accent:var(--league-home);--guild-tint:rgba(229,194,124,.065)}
+.league-export-preview [data-guild-side="opponent"]{--guild-accent:var(--league-rival);--guild-tint:rgba(195,92,104,.09)}
+.league-export-preview [data-guild-side="unknown"]{--guild-accent:#a8bbd1;--guild-tint:transparent}
+.league-export-preview .league-team-home,.league-export-preview .league-analysis-identity h2 .league-team-home,.league-export-preview .league-dashboard-counts strong .league-team-home{color:var(--league-home);font-size:inherit}
+.league-export-preview .league-team-opponent,.league-export-preview .league-analysis-identity h2 .league-team-opponent,.league-export-preview .league-dashboard-counts strong .league-team-opponent{color:var(--league-rival);font-size:inherit}
+.league-export-preview .league-export-own{background:var(--league-home)}
+.league-export-preview .league-export-other{background:var(--league-rival-bar)}
+.league-affiliation{display:inline-flex;align-items:center;gap:6px;white-space:normal;color:var(--guild-accent,#a8bbd1);font-weight:600;overflow-wrap:anywhere}
+.league-affiliation small{font-size:11px;color:inherit;font-weight:400}
+.league-affiliation-symbol{flex:none}
+.league-job-label{display:inline-flex;align-items:center;gap:6px;color:var(--class-accent,#a8bbd1);font-size:inherit;white-space:normal;overflow-wrap:anywhere}
+.league-job-label .sr-class-mark{display:inline-flex;width:24px;height:24px;flex:0 0 24px;align-items:center;justify-content:center;border:1px solid var(--class-accent,#8694a8);border-radius:5px;background:#152030;color:var(--class-accent,#8694a8);font-size:10px;font-weight:700;overflow:hidden}
+.league-job-label .sr-class-mark img{width:100%;height:100%;object-fit:contain}
+.league-export-preview .league-merged-table tr[data-guild-side]>td{background-color:var(--guild-tint)}
+.league-export-preview .league-merged-table tr[data-guild-side]>td:first-child{border-inline-start:3px solid var(--guild-accent)}
+.league-export-preview .league-player-expanded>td{box-shadow:inset 0 -1px 0 var(--guild-accent)}
+.league-guild-filter{display:grid;gap:5px;font-size:12px;min-width:0}
+.league-guild-filter .league-field-switch{flex-wrap:wrap}
+.league-guild-filter .league-field-switch button[data-guild-side="home"],.league-guild-filter .league-field-switch button[data-guild-side="opponent"]{color:var(--guild-accent)}
+.league-guild-filter .league-field-switch button[aria-pressed="true"][data-guild-side="home"],.league-guild-filter .league-field-switch button[aria-pressed="true"][data-guild-side="opponent"]{border-color:var(--guild-accent);background:var(--guild-tint);color:var(--guild-accent)}
+.league-notable-list li[data-guild-side]{border-inline-start:2px solid var(--guild-accent);padding-inline-start:6px;background-color:var(--guild-tint)}
+.league-guild-comparison{display:grid;gap:12px;min-width:0}
+.league-duel-heading{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center}
+.league-duel-heading>div{display:grid;gap:5px;border:1px solid var(--guild-accent);background:var(--guild-tint);padding:12px;border-radius:7px;min-width:0}
+.league-duel-heading>div:last-child{text-align:right;justify-items:end}
+.league-duel-heading>div>strong{font-size:24px;color:var(--guild-accent);font-variant-numeric:tabular-nums}
+.league-duel-heading>div>small,.league-duel-values small{font-size:11px;color:#a8bbd1}
+.league-duel-heading>span{font-size:12px;color:#a8bbd1}
+.league-duel-metric{display:grid;gap:5px;padding:8px 0;border-bottom:1px solid #35465b}
+.league-duel-metric h3{margin:0;text-align:center;font-size:12px;color:#c3d0e0;font-weight:500}
+.league-duel-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.league-duel-values>div{display:grid;gap:4px;min-width:0}
+.league-duel-values>div:last-child{text-align:right}
+.league-duel-values strong{color:var(--guild-accent);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.league-duel-track{height:7px;background:#304055;border-radius:4px;overflow:hidden;display:flex}
+.league-duel-values>div:first-child .league-duel-track{justify-content:flex-end}
+.league-duel-track i{display:block;height:100%;background:var(--guild-accent);border-radius:3px}
+@media(max-width:650px){.league-duel-heading{gap:6px}.league-duel-heading>div{padding:8px}.league-duel-heading>div>strong{font-size:20px}.league-duel-values{gap:8px}.league-duel-values strong{font-size:12px}.league-guild-comparison .roster-card-title{flex-wrap:wrap}}

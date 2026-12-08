@@ -1,4 +1,5 @@
 import {useMemo,useState} from 'react';
+import {LeagueJob} from './LeagueGuildComparison';
 import {classPerformance,metricDisplay,performanceMetrics,exportMetricLabel,type ExportRow,type ExportBattlefield,type ExportMetric,type MetricBucket} from './lib/league-export';
 
 export function LeagueClassPerformance({rows,field,opponent,visible,order,reverse}:{
@@ -37,10 +38,10 @@ export function LeagueClassPerformance({rows,field,opponent,visible,order,revers
       <label>Aggregation<select value={average?'average':'total'} onChange={e=>setAverage(e.target.value==='average')}><option value="average">Average per known entry</option><option value="total">Total (known entries)</option></select></label>
       <label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option value="difference">Largest known difference</option><option value="own">Aeternum performance</option><option value="other">Opponent performance</option><option value="lineup">Match lineup order</option><option value="name">Alphabetical</option></select></label>
     </div>
-    <div className="league-export-grid league-export-heading"><strong>{reverse?opponent:'Aeternum'}</strong><strong>Class</strong><strong>{reverse?'Aeternum':opponent}</strong></div>
+    <div className="league-export-grid league-export-heading"><strong className={reverse?'league-team-opponent':'league-team-home'}>{reverse?opponent:'Aeternum'}</strong><strong>Class</strong><strong className={reverse?'league-team-home':'league-team-opponent'}>{reverse?'Aeternum':opponent}</strong></div>
     {classes.map(r=><div className="league-export-grid" key={r.job}>
       {bar(reverse?r.other:r.own,!reverse,true)}
-      <div className="league-export-job"><strong>{r.job}</strong></div>
+      <div className="league-export-job"><strong><LeagueJob job={r.job}/></strong></div>
       {bar(reverse?r.own:r.other,reverse,false)}
     </div>)}
     {!classes.length&&<p>No visible classes in this battlefield.</p>}
