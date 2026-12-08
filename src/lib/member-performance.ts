@@ -1,7 +1,9 @@
 import {performanceMetrics,type ExportMetric,type ExportRow,type ExportBattlefield,metricDisplay} from './league-export';
 export type PeerBucket={entries:number;known:number;total:string};
 export type Peers=Record<string,{own:PeerBucket;other:PeerBucket}>;
-export type PerformanceEntry={id:string;matchId:string;occurredAt:string;opponentGuild:string;result:string|null;player:ExportRow;marked:boolean;allPeers:Peers;nonWhalePeers:Peers};
+export type RankBucket={rank:number|null;known:number;entries:number};
+export type MetricRanks=Record<string,{guild:RankBucket;class:RankBucket}>;
+export type PerformanceEntry={id:string;matchId:string;occurredAt:string;opponentGuild:string;result:string|null;player:ExportRow;marked:boolean;allPeers:Peers;nonWhalePeers:Peers;allRanks?:MetricRanks;nonWhaleRanks?:MetricRanks};
 export type PerformanceHistory={name:string;truncated:boolean;matchCount:number;entries:PerformanceEntry[]};
 export const performanceGroups:{label:string;metrics:ExportMetric[]}[]=[
  {label:'Combat & support',metrics:['Player Damage','Endure','Heal','Kill','Deaths','Assist','Revive']},
@@ -24,3 +26,5 @@ export function peerNumber(bucket:PeerBucket){return bucket.known?Number(BigInt(
 export function chronologicalEntries(rows:PerformanceEntry[]){
  return [...rows].sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt)||a.id.localeCompare(b.id));
 }
+
+export function rankBucket(entry:PerformanceEntry,metric:ExportMetric,exclude:boolean){return (exclude?entry.nonWhaleRanks:entry.allRanks)?.[metric];}
