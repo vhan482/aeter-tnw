@@ -7,7 +7,8 @@ import { members, memberAliases, weeklyGearRatings, weeklyGrCorrections, memberC
 
 type Middleware = (req: Request, res: Response, next: NextFunction) => void;
 type Officer = { id: string; role: 'GUILD_LEADER' | 'OFFICER' | 'CLERK' };
-const statuses = z.enum(['ACTIVE', 'INACTIVE', 'ON_LEAVE', 'LEFT']);
+import {memberStatuses,manilaDate,membershipTransition} from './membership.js';
+const statuses = z.enum(memberStatuses);
 const name = z.string().trim().min(1).max(128);
 const optionalText = (max: number) => z.string().trim().max(max).nullable();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
@@ -121,6 +122,7 @@ export function registerRosterRoutes(
   app.post(base, guards.csrf, asyncHandler(async (req, res) => {
     const parsed = memberFields.safeParse(req.body);
     if (!parsed.success) { validation(res); return; }
+    if(parsed.data.memberStatus==='REMOVED'&&getOfficer(res).role!=='GUILD_LEADER'){res.status(403).json({error:'Guild Leader access required'});return;}
     try {
       const result = await db.transaction(async tx => {
         const row = (await tx.insert(members).values(parsed.data).returning())[0];
@@ -143,6 +145,7 @@ export function registerRosterRoutes(
         const existing = (await tx.select().from(members).where(eq(members.id, id.data)).limit(1))[0];
         if (!existing) return { missing: true as const };
         if (existing.version !== version) return { conflict: true as const };
+        if(updates.memberStatus!==undefined&&updates.memberStatus!==existing.memberStatus)return {membership: true as const};
         const previousName = existing.characterName;
         const changed = (await tx.update(members).set({
           ...updates, updatedAt: new Date(), version: sql`${members.version} + 1`
@@ -159,6 +162,7 @@ export function registerRosterRoutes(
         });
         return { member: changed };
       });
+      if ('membership' in updated) {res.status(422).json({error:'Use membership management to record a dated status change'});return;}
       if ('missing' in updated) { res.status(404).json({ error: 'Member not found' }); return; }
       if ('conflict' in updated) { conflict(res); return; }
       res.json(updated);
@@ -166,6 +170,43 @@ export function registerRosterRoutes(
       if (isUniqueViolation(error)) { conflict(res); return; }
       throw error;
     }
+  }));
+
+  app.get(base+'/:id/membership',asyncHandler(async(req,res)=>{
+    const id=uuid.safeParse(req.params.id);if(!id.success){validation(res);return;}
+    const [member]=await db.select({id:members.id,memberStatus:members.memberStatus,version:members.version,joinedOn:members.joinedOn}).from(members).where(eq(members.id,id.data));
+    if(!member){res.status(404).json({error:'Member not found'});return;}
+    const rows=await db.select({changes:memberChanges.changes,changedAt:memberChanges.changedAt,actorId:memberChanges.actorId}).from(memberChanges).where(and(eq(memberChanges.memberId,id.data),eq(memberChanges.action,'MEMBERSHIP_CHANGED'))).orderBy(desc(memberChanges.changedAt));
+    res.json({member,history:rows.flatMap(row=>{const change=membershipTransition(row.changes);return change?[{...change,recordedAt:row.changedAt,actorId:row.actorId}]:[];})});
+  }));
+
+  app.patch(base+'/:id/membership',guards.csrf,asyncHandler(async(req,res)=>{
+    const officer=getOfficer(res);
+    if(officer.role==='CLERK'){res.status(403).json({error:'Officer access required'});return;}
+    const id=uuid.safeParse(req.params.id),body=z.object({version:z.number().int().min(1),status:statuses,effectiveOn:isoDate,reason:z.string().trim().min(5).max(1000),confirmed:z.literal(true)}).strict().safeParse(req.body);
+    if(!id.success||!body.success||body.data.effectiveOn>manilaDate(new Date())){validation(res);return;}
+    const {version,status,effectiveOn,reason}=body.data;
+    const outcome=await db.transaction(async tx=>{
+      const [before]=await tx.select().from(members).where(eq(members.id,id.data)).for('update');
+      if(!before)return 'missing' as const;
+      if(before.version!==version)return 'conflict' as const;
+      if((before.memberStatus==='REMOVED'||status==='REMOVED')&&officer.role!=='GUILD_LEADER')return 'forbidden' as const;
+      if(!memberStatuses.some(value=>value===before.memberStatus))return 'invalid' as const;
+      const history=await tx.select({changes:memberChanges.changes}).from(memberChanges).where(and(eq(memberChanges.memberId,id.data),eq(memberChanges.action,'MEMBERSHIP_CHANGED')));
+      const events=history.flatMap(row=>{const event=membershipTransition(row.changes);return event?[event]:[];});
+      if((before.joinedOn&&effectiveOn<before.joinedOn)||events.some(event=>event.effectiveOn>=effectiveOn))return 'date' as const;
+      if(before.memberStatus===status&&events.length)return 'invalid' as const;
+      const [member]=await tx.update(members).set({memberStatus:status,updatedAt:new Date(),version:sql`${members.version}+1`}).where(and(eq(members.id,id.data),eq(members.version,version))).returning();
+      if(!member)return 'conflict' as const;
+      await tx.insert(memberChanges).values({memberId:id.data,actorId:officer.id,action:'MEMBERSHIP_CHANGED',changes:{from:before.memberStatus,to:status,effectiveOn,reason}});
+      return member;
+    });
+    if(outcome==='missing'){res.status(404).json({error:'Member not found'});return;}
+    if(outcome==='conflict'){conflict(res);return;}
+    if(outcome==='forbidden'){res.status(403).json({error:'Guild Leader access required for removal or reinstatement'});return;}
+    if(outcome==='date'){res.status(422).json({error:'Effective date must be after earlier membership changes and not before the join date'});return;}
+    if(outcome==='invalid'){validation(res);return;}
+    res.json({member:outcome});
   }));
 
   app.post(base + '/:id/weekly-gr', guards.csrf, asyncHandler(async (req, res) => {
@@ -226,6 +267,7 @@ export function registerRosterRoutes(
       const parsed = importBatch.safeParse(req.body);
       if (!parsed.success) { validation(res); return; }
       const batch = parsed.data.members;
+      if(batch.some(m=>m.memberStatus==='REMOVED')&&getOfficer(res).role!=='GUILD_LEADER'){res.status(403).json({error:'Guild Leader access required'});return;}
       const names = batch.map(m => m.characterName.toLocaleLowerCase());
       const ids = batch.map(m => m.legacyId);
       if (new Set(names).size !== names.length || new Set(ids).size !== ids.length) {
