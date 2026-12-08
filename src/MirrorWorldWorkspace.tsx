@@ -129,6 +129,21 @@ export function MirrorWorldView({officer,onExpired}:Context){
     await refresh();resetResult();setViewBoss(bossId);setSelected(data.session.id);setRotation('');setRecordOpen(true);setManualOpen(false);
     setNotice('Mirror World session created. Review individual results before saving.');
   });}
+  function deleteSession(){
+    if(officer.role!=='GUILD_LEADER'||busy||importBusy||!detail||detail.session.id!==selected||detail.truncated)return;
+    const target=detail.session,expectedResults=detail.results.length;
+    const reason=window.prompt('Why remove '+target.bossName+' on '+dateLabel(target.startsAt)+'? (At least 5 characters)');
+    if(reason===null)return;
+    if(reason.trim().length<5||reason.trim().length>1000){setError('Enter a removal reason of 5–1000 characters.');return;}
+    if(!window.confirm('Remove this session and its '+expectedResults+' reviewed results from active rankings and history? Stored records and evidence references are retained. Unsaved intake will be discarded.'))return;
+    void execute(async()=>{
+      await api(root+'/sessions/'+target.id,{method:'DELETE',body:JSON.stringify({reason:reason.trim(),expectedResults,confirmed:true})},onExpired);
+      setRecordOpen(false);setManualOpen(false);resetResult();setSelected('');setDetail(null);detailRequest.current++;
+      setSessions(old=>old.filter(s=>s.id!==target.id));
+      setNotice('Session removed from active views; historical data retained.');
+      await refresh();
+    });
+  }
   function editResult(r:Result){
     if(importBusy||busy)return;if(manualOpen&&!window.confirm('Replace unsaved manual result entry?'))return;setManualOpen(true);setEditing(r);setScreenshot(null);
     setForm({memberId:r.memberId,rank:r.rank===null?'':String(r.rank),
@@ -183,7 +198,7 @@ export function MirrorWorldView({officer,onExpired}:Context){
       <div className="roster-card-title"><div><h2>Session results</h2><p>Choose a recorded session for this boss.</p></div></div>
       <label className="roster-field">Boss<select value={viewBoss} disabled={busy||importBusy} onChange={e=>chooseBoss(e.target.value)}><option value="">Choose boss</option>{bosses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       <label className="roster-field">Session (Manila)<select disabled={busy||importBusy} value={selected} onChange={e=>chooseSession(e.target.value)}><option value="">Choose session</option>{sessions.filter(s=>s.bossId===viewBoss).map(s=><option key={s.id} value={s.id}>{dateLabel(s.startsAt)} · {s.durationSeconds}s</option>)}</select></label>
-      {!selected?<p className="roster-note">No session selected. Choose a saved session or record results below. History is limited to the latest 100 sessions across bosses.</p>:detail?.session.id!==selected?<p role="status">Loading session results…</p>:<div className="mirror-session-summary"><h3>{detail.session.bossName}</h3><p>{dateLabel(detail.session.startsAt)} (Manila) · {detail.session.durationSeconds}s · {detail.results.length} reviewed players</p><div className="mirror-summary-metrics"><div><small>Reviewed players</small><strong>{selectedResults.length}</strong></div><div><small>Highest recorded damage (estimate)</small><strong>{topDamage===null?'—':topDamage.toLocaleString('en-US')}</strong></div></div><small>Damage totals are screenshot observations. Average DPS is an estimate.</small></div>}
+      {!selected?<p className="roster-note">No session selected. Choose a saved session or record results below. History is limited to the latest 100 sessions across bosses.</p>:detail?.session.id!==selected?<p role="status">Loading session results…</p>:<div className="mirror-session-summary"><h3>{detail.session.bossName}</h3><p>{dateLabel(detail.session.startsAt)} (Manila) · {detail.session.durationSeconds}s · {detail.results.length} reviewed players</p><div className="mirror-summary-metrics"><div><small>Reviewed players</small><strong>{selectedResults.length}</strong></div><div><small>Highest recorded damage (estimate)</small><strong>{topDamage===null?'—':topDamage.toLocaleString('en-US')}</strong></div></div><small>Damage totals are screenshot observations. Average DPS is an estimate.</small>{officer.role==='GUILD_LEADER'&&<details><summary>Session management</summary><p className="roster-note">Remove an erroneous session from active analytics while retaining its original records.</p><button type="button" disabled={busy||importBusy||!!detail.truncated} onClick={deleteSession}>Delete session</button>{detail.truncated&&<small>Removal unavailable because the full result count is not visible.</small>}</details>}</div>}
     </section>
     {detail?.session.id===selected&&detail.session.bossId===viewBoss&&<section className="roster-card">
         <h2>Damage leaderboard</h2><p>Reviewed results for the selected session. Original in-game ranks remain unchanged.</p>
