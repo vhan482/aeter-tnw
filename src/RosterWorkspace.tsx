@@ -3,6 +3,7 @@ import './roster-workspace.css';
 import './workspace-buttons.css';
 import { MirrorWorldView } from './MirrorWorldWorkspace';
 import {RegistrySnapshotSync,type RegistrySyncPlan} from './RegistrySnapshotSync';
+import {RegistryClassComposition} from './RegistryClassComposition';
 import {knownGearScore} from './lib/member-export';
 import {emptyRegistryFilters,filterRegistry,registryOptions,unknownFilter,type RegistryFilters} from './lib/registry-filters';
 import {RivalWhalePanel,whaleRequest} from './RegistryWhalePanel';
@@ -72,8 +73,8 @@ function Field({title,value,onChange}:{title:string;value:string|null;onChange:(
   return <label className="roster-field"><span>{title}</span>
     <input value={value??''} onChange={e=>onChange(e.target.value)} maxLength={128}/></label>;
 }
-export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onExpired}:{
-  officer:Officer;onSignOut:()=>void;onManageOfficers:()=>void;onExpired:()=>void
+export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onChangePassword,onExpired}:{
+  officer:Officer;onSignOut:()=>void;onManageOfficers:()=>void;onChangePassword:()=>void;onExpired:()=>void
 }){
   const [section,setSection]=useState<'members'|'growth'|'mirror'|'league'>('members');
   const [members,setMembers]=useState<Member[]>([]);
@@ -120,7 +121,6 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
   const page=Math.min(registryPage,Math.max(0,Math.ceil(filtered.length/25)-1));
   const shown=filtered.slice(page*25,(page+1)*25);
   const filtering=Object.keys(emptyRegistryFilters).some(k=>filters[k as keyof RegistryFilters]!==emptyRegistryFilters[k as keyof RegistryFilters]);
-  const active=members.filter(m=>m.memberStatus==='ACTIVE').length;
 
   // Registry filters cover the entire loaded roster, not merely its first API page.
   async function fetchRegistry(){
@@ -215,6 +215,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
       <div className="roster-side-foot">
         <div className="roster-signed"><small>SIGNED IN</small><strong>{officer.displayName}</strong><span>{officer.role.replaceAll('_',' ')} · @{officer.username}</span></div>
         {officer.role==='GUILD_LEADER'&&<button onClick={onManageOfficers}>Manage officer accounts</button>}
+        <button onClick={onChangePassword}>Change password</button>
         <button onClick={onSignOut}>Sign out</button>
       </div>
     </aside>
@@ -232,11 +233,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
       {error&&<div className="roster-error" role="alert">{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
       {message&&<div className="roster-success" role="status">{message}<button onClick={()=>setMessage('')}>Dismiss</button></div>}
       <RegistrySnapshotSync onExpired={onExpired} onPlan={setSyncPlan} onSynced={()=>loadMembers()} refreshToken={syncRefresh}/>
-      <section className="roster-kpis">
-        <div><small>Registered members</small><strong>{total}</strong><span>Server database</span></div>
-        <div><small>Active members</small><strong>{active}</strong><span>Current roster</span></div>
-        <div><small>Selected member GR</small><strong>{knownGearScore(selected?observations.get(selected.id):null)?.toLocaleString()??'—'}</strong><span>Latest Dossier observation</span></div>
-      </section>
+      <RegistryClassComposition members={members} observations={observations} total={total} loading={loading} snapshotAvailable={!!syncPlan?.snapshot} selectedClass={filters.status==='ACTIVE'?filters.job:null} onClass={key=>{setFilters({...emptyRegistryFilters,status:'ACTIVE',job:key});setRegistryPage(0);}}/>
       <div className="roster-layout">
         <section className="roster-card roster-registry">
           <div className="roster-card-title"><div><h2>Guild roster</h2><p>Names are matched by stable member ID, never list position.</p></div><button className="roster-primary" onClick={startNew}>+ Add member</button></div>

@@ -3,6 +3,7 @@ import test from 'node:test';
 import pg from 'pg';
 import request from 'supertest';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import {eq} from 'drizzle-orm';
 import { officerAccounts, officerSessions, officerAudit } from './db/schema.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -44,6 +45,31 @@ test('officer login, provisioning and session authorization', {skip:!url},
       assert.equal(me.body.officer.role,'GUILD_LEADER');
       await leader.post('/api/officers').send({username:'officer',displayName:'Officer',
         role:'OFFICER',temporaryPassword:officerPass}).expect(403);
+      const generated=await leader.post('/api/officers').set('Origin',origin).send({username:'generated',displayName:'Generated fixture',role:'CLERK'}).expect(201);
+      assert.match(generated.body.temporaryPassword,/^[A-Za-z0-9_-]{32}$/);
+      const generatedId=generated.body.id, temp=generated.body.temporaryPassword;
+      const [stored]=await db.select().from(officerAccounts).where(eq(officerAccounts.id,generatedId));
+      assert.notEqual(stored.passwordHash,temp);assert.equal(stored.mustChangePassword,true);
+      const initial=request.agent(app),other=request.agent(app);
+      assert.equal((await initial.post('/api/auth/login').set('Origin',origin).send({username:'generated',password:temp}).expect(200)).body.officer.mustChangePassword,true);
+      await other.post('/api/auth/login').set('Origin',origin).send({username:'generated',password:temp}).expect(200);
+      await initial.get('/api/management/members').expect(403);
+      await initial.get('/api/management/league/registry-whales').expect(403);
+      await initial.post('/api/auth/change-password').set('Origin',origin).send({currentPassword:temp,newPassword:temp}).expect(400);
+      const changed=await initial.post('/api/auth/change-password').set('Origin',origin).send({currentPassword:temp,newPassword:laterPass}).expect(200);
+      assert.equal(changed.body.officer.mustChangePassword,false);
+      await initial.get('/api/management/members').expect(200);
+      await other.get('/api/auth/me').expect(401);
+      await post('/api/auth/login').send({username:'generated',password:temp}).expect(401);
+      const reset=await leader.post('/api/officers/'+generatedId+'/reset-password').set('Origin',origin).send({}).expect(200);
+      assert.match(reset.body.temporaryPassword,/^[A-Za-z0-9_-]{32}$/);
+      assert.notEqual(reset.body.temporaryPassword,temp);
+      await initial.get('/api/auth/me').expect(401);
+      assert.equal((await initial.post('/api/auth/login').set('Origin',origin).send({username:'generated',password:reset.body.temporaryPassword}).expect(200)).body.officer.mustChangePassword,true);
+      await initial.get('/api/management/members').expect(403);
+      const list=await leader.get('/api/officers').expect(200);
+      assert.ok(list.body.officers.every((o:any)=>!('temporaryPassword' in o)&&!('passwordHash' in o)));
+      await leader.post('/api/officers/'+generatedId+'/disable').set('Origin',origin).expect(204);
       const made=await leader.post('/api/officers').set('Origin',origin).send({
         username:'officer',displayName:'Officer',role:'OFFICER',temporaryPassword:officerPass
       }).expect(201);
