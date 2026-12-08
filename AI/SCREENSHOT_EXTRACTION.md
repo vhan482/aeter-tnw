@@ -102,3 +102,7 @@ Extend existing local screenshot review as Screenshot Extraction Studio; selecte
 ## December 8 — intake reliability and safe session removal
 
 Structured OCR calibrated on cropped cream-row TNW leaderboard geometry, excluding pinned blue summary. Use independent rank, name and damage regions; keep partial rows, English model and optional contrast mask, conservative roster suggestions only, fallback generic OCR if unsupported layout. Equivalent local detector identified 135 visible rows across 23 private supplied screenshots; not a browser text accuracy benchmark. Keep real screenshots and member identities out of Git. Review all candidates and retain original source values; identical known identity/rank/displayed-damage overlaps select one, different values remain conflicts. Compare field-level recognition and runtime on the same screenshots during UAT.
+
+## December 8 — membership lifecycle and encounter review
+
+Mirror intake labels current membership and encounter eligibility separately. Bulk selection excludes former members and uncertain history. Confirmed nonmembership is blocked for new writes. Historical uncertainty requires explicit source confirmation. Officers can record a verified departure in review. Prior results remain unchanged; absent names or OCR mismatches never mark departure.
