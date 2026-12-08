@@ -73,8 +73,8 @@ function Field({title,value,onChange}:{title:string;value:string|null;onChange:(
   return <label className="roster-field"><span>{title}</span>
     <input value={value??''} onChange={e=>onChange(e.target.value)} maxLength={128}/></label>;
 }
-export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onExpired}:{
-  officer:Officer;onSignOut:()=>void;onManageOfficers:()=>void;onExpired:()=>void
+export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onChangePassword,onExpired}:{
+  officer:Officer;onSignOut:()=>void;onManageOfficers:()=>void;onChangePassword:()=>void;onExpired:()=>void
 }){
   const [section,setSection]=useState<'members'|'growth'|'mirror'|'league'>('members');
   const [members,setMembers]=useState<Member[]>([]);
@@ -215,6 +215,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onEx
       <div className="roster-side-foot">
         <div className="roster-signed"><small>SIGNED IN</small><strong>{officer.displayName}</strong><span>{officer.role.replaceAll('_',' ')} · @{officer.username}</span></div>
         {officer.role==='GUILD_LEADER'&&<button onClick={onManageOfficers}>Manage officer accounts</button>}
+        <button onClick={onChangePassword}>Change password</button>
         <button onClick={onSignOut}>Sign out</button>
       </div>
     </aside>
