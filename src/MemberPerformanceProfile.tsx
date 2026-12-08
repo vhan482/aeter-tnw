@@ -2,6 +2,7 @@ import {useEffect,useMemo,useState} from 'react';
 import {exportMetricLabel,performanceMetrics,type ExportMetric,type ExportBattlefield} from './lib/league-export';
 import {summarizePerformance,performanceGroups,peerBucket,peerText,peerNumber,chronologicalEntries,type PerformanceHistory,type PerformanceEntry} from './lib/member-performance';
 import './member-performance.css';
+import {MemberPvpRanks} from './MemberPvpRanks';
 const fmt=(n:number|null|undefined)=>n==null?'—':n.toLocaleString('en-US');
 const date=(s:string)=>new Date(s).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'});
 const compact=(n:number)=>Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
@@ -24,6 +25,7 @@ function Trend({rows,metric,exclude,rival}:{rows:PerformanceEntry[];metric:Expor
 export function MemberPerformanceProfile({memberId,characterName,onExpired}:{memberId:string;characterName:string;onExpired:()=>void}){
  const [history,setHistory]=useState<PerformanceHistory|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const [field,setField]=useState<ExportBattlefield>('MAIN'),[mode,setMode]=useState<'average'|'total'|'match'>('average'),[metric,setMetric]=useState<ExportMetric>('Player Damage'),[exclude,setExclude]=useState(true),[rival,setRival]=useState(false),[match,setMatch]=useState('');
+ const [rankExclude,setRankExclude]=useState(true);
  useEffect(()=>{
    let cancelled=false;setHistory(null);setLoading(true);setError('');
    void (async()=>{try{
@@ -45,8 +47,9 @@ export function MemberPerformanceProfile({memberId,characterName,onExpired}:{mem
     <div className="member-performance-tabs" aria-label="Battlefield">{(['MAIN','SUB'] as const).map(f=><button type="button" key={f} aria-pressed={field===f} onClick={()=>{setField(f);setMatch('');}}>{f==='MAIN'?'Main':'Sub'} ({history.entries.filter(e=>e.player.field===f).length})</button>)}</div>
     <p className="roster-note">{summary.rows.length} recorded {field==='MAIN'?'Main':'Sub'} matches. Fields are separate; missing matches are not zero or proof of absence.</p>
     {summary.rows.length>0&&<>
+     <label className="roster-field">Ranking match<select value={selected?.id??''} onChange={e=>setMatch(e.target.value)}>{summary.rows.map(e=><option key={e.id} value={e.id}>{date(e.occurredAt)} · {e.opponentGuild}</option>)}</select></label>
+     {selected&&<MemberPvpRanks entry={selected} exclude={rankExclude} onExclude={setRankExclude}/>}
      <div className="member-performance-tabs" aria-label="Performance view">{(['average','total','match'] as const).map(m=><button key={m} type="button" aria-pressed={mode===m} onClick={()=>setMode(m)}>{m==='average'?'Match averages':m==='total'?'Recorded totals':'Individual match'}</button>)}</div>
-     {mode==='match'&&selected&&<label className="roster-field">Saved match<select value={selected.id} onChange={e=>setMatch(e.target.value)}>{summary.rows.map(e=><option key={e.id} value={e.id}>{date(e.occurredAt)} · {e.opponentGuild}</option>)}</select></label>}
      <label className="roster-check"><input type="checkbox" checked={exclude} onChange={e=>setExclude(e.target.checked)}/>Exclude marked whales from peer benchmarks</label>
      {mode==='match'&&selected&&<p className="roster-note">{selected.player.job} · {selected.result??'Result unknown'} · Source row {selected.player.row}{selected.marked?' · Marked whale; not graded':''}</p>}
      {performanceGroups.map(g=><section key={g.label} className="member-performance-group"><h4>{g.label}</h4><div className="roster-table-wrap"><table><thead><tr><th>Metric</th><th>{mode==='average'?'Average':mode==='total'?'Total':'Player'}</th>{mode==='match'?<><th>Own avg.</th><th>Rival avg.</th></>:<th>Known matches</th>}</tr></thead><tbody>{g.metrics.map(m=>{
