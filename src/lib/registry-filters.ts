@@ -1,3 +1,4 @@
+import {isFormer} from './member-membership';
 import {knownGearScore,type MemberExportRow} from './member-export';
 export type RegistryProfile={id:string;characterName:string;jobClass:string|null;guildRole:string|null;combatRole:string|null;memberStatus:string};
 export type RegistryFilters={search:string;job:string;role:string;position:string;status:string;score:string;sort:string;whale:string;snapshotOnly:boolean};
@@ -16,7 +17,7 @@ export function filterRegistry<T extends RegistryProfile>(members:T[],observatio
   const q=f.search.trim().normalize('NFC').toLowerCase();
   return members.filter(m=>{
     const d=registryFields(m,observations);
-    return (!f.whale||(f.whale==='marked'?marked.has(m.characterName.trim().normalize('NFC')):!marked.has(m.characterName.trim().normalize('NFC'))))&&(!q||m.characterName.normalize('NFC').toLowerCase().includes(q))&&(!f.job||filterKey(d.job)===f.job)&&(!f.role||filterKey(d.role)===f.role)&&(!f.position||filterKey(d.position)===f.position)&&(!f.status||m.memberStatus===f.status)&&(!f.snapshotOnly||observations.has(m.id))&&(!f.score||(f.score==='known'?d.score!==null:d.score===null));
+    return (!f.whale||(f.whale==='marked'?marked.has(m.characterName.trim().normalize('NFC')):!marked.has(m.characterName.trim().normalize('NFC'))))&&(!q||m.characterName.normalize('NFC').toLowerCase().includes(q))&&(!f.job||filterKey(d.job)===f.job)&&(!f.role||filterKey(d.role)===f.role)&&(!f.position||filterKey(d.position)===f.position)&&(!f.status||(f.status==='current'?!isFormer(m.memberStatus):f.status==='former'?isFormer(m.memberStatus):m.memberStatus===f.status))&&(!f.snapshotOnly||observations.has(m.id))&&(!f.score||(f.score==='known'?d.score!==null:d.score===null));
   }).sort((a,b)=>{
     if(f.sort==='name')return name(a,b);
     if(f.sort==='name-desc')return -name(a,b);
