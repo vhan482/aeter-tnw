@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { officerAccounts, officerSessions, officerAudit } from '../db/schema.js';
 import type { ApiConfig } from '../config.js';
 import { hashPassword, verifyPassword, PASSWORD_MIN } from './password.js';
+import {registerJobIconRoutes} from '../roster/job-icons.js';
 import {registerPlannerRoutes} from '../planner/routes.js';
 import {registerMemberWorkbookRoutes} from '../roster/workbook-routes.js';
 import { registerRosterRoutes } from '../roster/routes.js';
@@ -274,6 +275,7 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
 
   registerRosterRoutes(app, pool, { authenticate, ready, csrf });
   registerPlannerRoutes(app,pool,{authenticate,ready,csrf});
+  registerJobIconRoutes(app,{authenticate,ready,csrf});
   registerMemberWorkbookRoutes(app,pool,{authenticate,ready,csrf});
   registerAttendanceRoutes(app, pool, { authenticate, ready, csrf });
   registerEvidenceRoutes(app, pool, { authenticate, ready, csrf }, config);

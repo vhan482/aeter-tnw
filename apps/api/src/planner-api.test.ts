@@ -28,6 +28,9 @@ test('strategic roster: authenticated drafts, database uniqueness, stale version
    await db.insert(leagueMatches).values([{id:matchId,opponentGuild:'Fixture opponent',occurredAt:new Date('2026-12-08T10:00:00Z')},{id:olderId,opponentGuild:'Older fixture',occurredAt:new Date('2026-12-07T10:00:00Z')}]);
    await db.insert(leaguePlayerTabResults).values([{matchId,memberId:a,battlefield:'MAIN',tab:'DPS',sourceReference:'fixture overlap',metrics:{kills:99,playerDamageRaw:'9B'}},{matchId:olderId,memberId:a,battlefield:'SUB',tab:'SUPPORT',sourceReference:'fixture reviewed',metrics:{revives:2,healingRaw:'1.2B'}}]);
    await db.insert(leagueWorkbookImports).values({matchId,originalName:'fixture.csv',sha256:'f'.repeat(64),bytes:1,workbook:Buffer.from('x'),rowCount:2,rows:[{field:'MAIN',guild:'Aeternum',player:'Planner fixture active',job:'Fixture',row:2,metrics:{Kill:7,'Player Damage':123}},{field:'MAIN',guild:'Fixture opponent',player:'Planner fixture active',job:'Fixture',row:3,metrics:{Kill:1000}}]});
+   await request(app).get('/api/management/job-icons/creator.webp').expect(401);
+   await clerk.get('/api/management/job-icons/unknown.webp').expect(404);
+   await officer.get('/api/management/job-icons/%2e%2e%2fcreator.webp').expect(404);
    await request(app).get(base+'/member-pool').expect(401);
    const poolResult=await clerk.get(base+'/member-pool').expect(200);
    assert.equal(poolResult.body.match.id,matchId);
