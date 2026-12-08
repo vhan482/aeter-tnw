@@ -20,7 +20,7 @@ test('Mirror World: boss/session, human-reviewed leaderboard, privacy and audite
     const app=createApp(pool,config);
     const origin=config.APP_ORIGIN;
     const root='/api/management/mirror-world';
-    const leader=request.agent(app),clerk=request.agent(app);
+    const leader=request.agent(app),clerk=request.agent(app),officer=request.agent(app);
     async function clear(){
       await db.delete(mirrorBenchmarkPolicies);await db.delete(mirrorWorldResultHistory);await db.delete(mirrorWorldResults);
       await db.delete(mirrorWorldSessions);await db.delete(mirrorWorldBossHistory);
@@ -35,11 +35,13 @@ test('Mirror World: boss/session, human-reviewed leaderboard, privacy and audite
       const pw='test-only-mirror-passphrase-2026';
       await db.insert(officerAccounts).values([
         {username:'leader',displayName:'Leader',role:'GUILD_LEADER',passwordHash:await hashPassword(pw),mustChangePassword:false},
-        {username:'clerk',displayName:'Clerk',role:'CLERK',passwordHash:await hashPassword(pw),mustChangePassword:false}
+        {username:'clerk',displayName:'Clerk',role:'CLERK',passwordHash:await hashPassword(pw),mustChangePassword:false},
+        {username:'officer',displayName:'Officer',role:'OFFICER',passwordHash:await hashPassword(pw),mustChangePassword:false}
       ]);
       const [member]=await db.insert(members).values({characterName:'Mirror Fixture',jobClass:'Alchemist'}).returning();
       await leader.post('/api/auth/login').set('Origin',origin).send({username:'leader',password:pw}).expect(200);
       await clerk.post('/api/auth/login').set('Origin',origin).send({username:'clerk',password:pw}).expect(200);
+      await officer.post('/api/auth/login').set('Origin',origin).send({username:'officer',password:pw}).expect(200);
       await clerk.post(root+'/bosses').set('Origin',origin).send({name:'Boss Test'}).expect(403);
       await leader.post(root+'/bosses').send({name:'Boss Test'}).expect(403);
       const b=await leader.post(root+'/bosses').set('Origin',origin)
@@ -168,6 +170,32 @@ test('Mirror World: boss/session, human-reviewed leaderboard, privacy and audite
         .send({bossId,startsAt:'2026-11-19T20:00:00+08:00',
           durationSeconds:900,rotation:null}).expect(201);
       assert.equal((await clerk.get(insightsUrl).expect(200)).body.rows.length,2);
+
+      const removal=root+'/sessions/'+sid;
+      const removeBody={reason:'Duplicate encounter fixture',expectedResults:3,confirmed:true};
+      await request(app).delete(removal).set('Origin',origin).send(removeBody).expect(401);
+      await clerk.delete(removal).set('Origin',origin).send(removeBody).expect(403);
+      await officer.delete(removal).set('Origin',origin).send(removeBody).expect(403);
+      await leader.delete(removal).send(removeBody).expect(403);
+      await leader.delete(removal).set('Origin',origin).send({...removeBody,expectedResults:2}).expect(409);
+      await leader.delete(removal).set('Origin',origin).send(removeBody).expect(204);
+      await leader.get(removal).expect(404);
+      await leader.get(removal+'/gear-review').expect(404);
+      await clerk.post(path).set('Origin',origin).send(row).expect(404);
+      await clerk.post(batch).set('Origin',origin).send({reviewed:true,rows:[secondRow]}).expect(404);
+      await leader.patch(edit).set('Origin',origin).send({...row,version:2,reason:'Should not edit archived'}).expect(404);
+      await leader.get(edit+'/history').expect(404);
+      await leader.delete(removal).set('Origin',origin).send(removeBody).expect(404);
+      const listed=await leader.get(root+'/sessions').expect(200);
+      assert.ok(!listed.body.sessions.some((item:{id:string})=>item.id===sid));
+      assert.equal((await clerk.get(insightsUrl).expect(200)).body.rows.length,1);
+      const memberProfile=await leader.get(root+'/member-performance/'+member.id).expect(200);
+      assert.equal(memberProfile.body.entries.length,1);
+      const archived=(await db.select().from(mirrorWorldSessions)).find(x=>x.id===sid);
+      assert.ok(archived?.archivedAt&&archived.archivedBy);
+      assert.equal(archived.archiveReason,removeBody.reason);
+      assert.equal((await db.select().from(mirrorWorldResults)).filter(x=>x.sessionId===sid).length,3);
+      assert.equal((await db.select().from(mirrorWorldResultHistory)).filter(x=>x.resultId===rid).length,1);
 
     }finally{await clear();await pool.end();}
   });
