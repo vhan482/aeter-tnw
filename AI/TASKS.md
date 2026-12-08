@@ -263,3 +263,7 @@ MEM-01/02: dated member lifecycle, current/former filters, current roster CSV, M
 ## INT-01 — Home/opponent distinction
 
 Implemented source-row and player-review styling, quick affiliation controls, class icons in League player/class views, notable mentions accents, match-level side-by-side totals and existing class lineup comparison color consistency. Frontend-only; CI and browser acceptance pending. Historical opponent scouting deferred. No change to roster enrollment, authorization, exports or schema.
+
+## UX-02 — Interface density and sticky navigation
+
+UX-02 implemented in frontend branch: sticky navigation restoration, Notable Mentions alignment, compact registry profile, Dossier artwork and scoped density adjustments across related modules. CI and browser acceptance pending. No migration or API change.
