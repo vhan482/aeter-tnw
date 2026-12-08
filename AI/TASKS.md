@@ -254,3 +254,8 @@ MEM-01/02: dated member lifecycle, current/former filters, current roster CSV, M
 - ORG-04: templates, alternative deployment strategies, revision history UI and collaboration improvements.
 - ORG-05: reviewed publishing, lineup image/CSV/Discord export and sanitized guild-facing view; member portal authorization separately reviewed.
 - CMD-01: Command Center dashboard after planner validation. Broader League current member reports and form archive remain pending.
+
+## ORG-01B — League-first planner
+
+- Implement primary Guild League selector, Combined/Main/Sub scope, role-specific metrics, selected metric sorting/threshold, historical party totals with member coverage and optional PvE reference. Preserve saved formations and permissions. Unit and API regression tests added; CI and browser acceptance pending.
+- Historical multi-match averages, class-relative contribution ranking, availability and tactical composition advice remain ORG-03 follow-ups; maps remain ORG-02.

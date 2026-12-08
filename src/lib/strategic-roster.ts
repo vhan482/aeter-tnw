@@ -1,7 +1,8 @@
+import type {PvpField} from './planner-pvp';
 export type Field='MAIN'|'SUB'|'RESERVE';
 export type Party={id:string;name:string;field:Field;raid:string|null;capacity:number;memberIds:string[];leaderId:string|null};
 export type Draft={name:string;eventOn:string;mainCapacity:number;subCapacity:number;parties:Party[]};
-export type PlannerMember={id:string;characterName:string;jobClass:string|null;combatRole:string|null;memberStatus:string;gr:number|null;cp:string|null;cpGr:number|null;cpClass:string|null;damageRaw:string|null};
+export type PlannerMember={id:string;characterName:string;jobClass:string|null;combatRole:string|null;memberStatus:string;gr:number|null;cp:string|null;cpGr:number|null;cpClass:string|null;damageRaw:string|null;league?:PvpField[]};
 export const currentMember=(m:PlannerMember|undefined)=>!!m&&['ACTIVE','INACTIVE','ON_LEAVE'].includes(m.memberStatus);
 export const fieldLabels:Record<Field,string>={MAIN:'Main Battlefield',SUB:'Sub Battlefield',RESERVE:'Reserves'};
 export function newDraft():Draft{return {name:'Guild League formation',eventOn:new Date(Date.now()+8*3600000).toISOString().slice(0,10),mainCapacity:60,subCapacity:90,parties:[]};}
