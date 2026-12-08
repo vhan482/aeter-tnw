@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {noStore,notFound,wrap,type Guards} from '../ops/common.js';
 const filenames=new Set(["acolyte.webp","alchemist.webp","alithea.webp","archer.webp","assassin.webp","assassincross.webp","bard.webp","blacksmith.webp","champion.webp","clown.webp","creator.webp","crusader.webp","dancer.webp","druid.webp","gunslinger.webp","highpriest.webp","highwizard.webp","hunter.webp","kanos.webp","knight.webp","lordknight.webp","mage.webp","merchant.webp","monk.webp","nightwatch.webp","paladin.webp","priest.webp","rebel.webp","rogue.webp","sage.webp","scholar.webp","sniper.webp","stalker.webp","swordman.webp","thief.webp","whitesmith.webp","wizard.webp"]);
-const directory='/var/lib/aeter/job-icons';
+const directory='/etc/aeter-tnw/job-icons';
 export function registerJobIconRoutes(app:Express,guards:Guards){
  app.get('/api/management/job-icons/:file',noStore,guards.authenticate,guards.ready,wrap(async(req,res)=>{
   const file=req.params.file;
