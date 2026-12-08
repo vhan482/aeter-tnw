@@ -376,3 +376,7 @@ Branch feat/ux-02-density-sticky from merged PR54 fddc633. Production baa75f7 se
 ## MW-UX-01 — Mirror review workspace
 
 UX-02 PR55 deployed, origin checks passed. Owner requested exception-focused Mirror spreadsheet resolution and supplied leaderboard screenshot showing misaligned row headers/borders. MW-UX-01 branch adds shared OCR/spreadsheet status filters, searchable identity picker with bounded suggestions, additive globally conflict-aware bulk selection, sticky review controls, and scoped leaderboard row-header alignment, historical class badges and readable scroll styling. Tests added; CI and live browser review pending. No API, DB, dependency or asset changes.
+
+## ORG-01C — Compact raid board
+
+PR56 merged, held for consolidated deployment at owner request. Planner compact/raid branch builds from 5eca9cca. Added shared compact cards and independent stats disclosure for assigned/unassigned players, global and party expand/collapse, optional selected metric, four-party responsive Main grid, raid summaries, new-draft template and explicit fill action. Existing plans retain their structure and assignment/save semantics; no runtime backend/schema/dependency change. Tests added; CI, browser/UAT and artwork usage rights pending.
