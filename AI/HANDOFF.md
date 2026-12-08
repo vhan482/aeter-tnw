@@ -368,3 +368,7 @@ Branch feat/opponent-dossier from merged PR52 cc56e57. Adds authenticated existi
 ## Class visuals — Member Registry
 
 Owner requested reuse of installed class logos in Member Registry. Shared ClassBadge and classAccent now appear in member rows, selected profile header and active class composition tiles; existing registryFields observed-class fallback and exact filter keys retained. Frontend only; no new artwork, schema, dependencies or permissions. Consolidated PR50–53 baa75f7 deployed with successful origin checks; authenticated UAT and artwork rights still pending. Registry update is separate, CI and browser acceptance pending.
+
+## UX-02 — Interface density and sticky navigation
+
+Branch feat/ux-02-density-sticky from merged PR54 fddc633. Production baa75f7 server smoke passed; PR54 artwork and UX-02 can be published together after CI. Source reviewed across League, member profile, Guild Dossier, Mirror World, Opponent Dossier and Strategic Roster; CSS and markup only. Sticky restored at match level, explicit pin switch, ranking row right inset, compact profile with GR beside identity, section cards and responsive spacing. Browser/viewport/keyboard checks pending; verify sticky throughout comparison and detail, unpin, scope synchronization, row alignment, profile actions, class filters and small screens. No live deployment performed.
