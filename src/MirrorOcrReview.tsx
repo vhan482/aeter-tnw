@@ -104,10 +104,11 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
        const p=pages[i];if(!p.file||!alive.current)continue;
        setProgress('Reading screenshot '+(i+1)+' of '+pages.length+' · '+title(p));patch(p.id,{status:'Reading locally…'});
        try{
-         const text=native?await readScreenshotWithNativeOcr(p.file): (await readMirrorScreenshotWithTesseract(p.file,{enhanceContrast:enhance,onProgress:v=>{if(alive.current)setProgress('Screenshot '+(i+1)+'/'+pages.length+' · '+v+'%');}})).text;
+         const result=native?{text:await readScreenshotWithNativeOcr(p.file),candidates:undefined}:await readMirrorScreenshotWithTesseract(p.file,{enhanceContrast:enhance,onProgress:v=>{if(alive.current)setProgress('Screenshot '+(i+1)+'/'+pages.length+' · '+v+'%');}});
          if(!alive.current)return;
-         if(!text.trim())throw Error('No readable text');
-         const candidates=proposedRows(p.id,text,roster);
+         const {text}=result;
+         if(!text.trim()&&!result.candidates?.length)throw Error('No readable text');
+         const candidates=proposedRows(p.id,text,roster,result.candidates);
          patch(p.id,{text,rows:candidates,status:candidates.length?candidates.length+' candidate rows':'No parsed rows — edit text or add manually'});success++;
        }catch(e){if(alive.current)patch(p.id,{status:'OCR failed: '+msg(e)});failed++;}
      }
@@ -147,7 +148,7 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
  }
  const unread=sources.filter(p=>p.file&&!p.rows.length&&!p.text.trim());
  return <section className="roster-card mirror-ocr">
-   <header className="mirror-ocr-header"><div><h2>Screenshot Extraction Studio</h2><p className="roster-note">Add all pages for this session, extract locally, reconcile overlaps and approve a single reviewed leaderboard. English OCR is a proposal, not verification.</p></div><span className="mirror-ocr-label">HUMAN REVIEW REQUIRED</span></header>
+   <header className="mirror-ocr-header"><div><h2>Screenshot Extraction Studio</h2><p className="roster-note">Add all pages for this session, extract locally, reconcile overlaps and approve a single reviewed leaderboard. Structured English OCR is a proposal, not verification. Missing fields stay available for review.</p></div><span className="mirror-ocr-label">HUMAN REVIEW REQUIRED</span></header>
    {error&&<p role="alert" className="phase-error">{error}</p>}{notice&&<p role="status" className="phase-success">{notice}</p>}
    {!rosterReady&&<button type="button" disabled={busy} onClick={()=>setRosterReload(v=>v+1)}>Reload member index</button>}
    <div className="mirror-batch-controls"><label className="roster-field">Add leaderboard screenshots (PNG/JPEG/WebP, 5 MB each)<input type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>{const list=Array.from(e.target.files??[]);e.target.value='';if(list.length)void addFiles(list);}}/></label>
