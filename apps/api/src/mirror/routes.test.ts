@@ -8,7 +8,7 @@ import { loadConfig } from '../config.js';
 import { hashPassword } from '../auth/password.js';
 import { members, memberAliases, officerAccounts, officerSessions, officerAudit,
   mirrorWorldBosses, mirrorWorldSessions, mirrorWorldResults, mirrorWorldResultHistory,
-  mirrorWorldBossHistory, mirrorBenchmarkPolicies } from '../db/schema.js';
+  mirrorWorldBossHistory, mirrorBenchmarkPolicies, memberChanges } from '../db/schema.js';
 
 const url=process.env.AUTH_TEST_DATABASE_URL;
 
@@ -25,7 +25,7 @@ test('Mirror World: boss/session, human-reviewed leaderboard, privacy and audite
       await db.delete(mirrorBenchmarkPolicies);await db.delete(mirrorWorldResultHistory);await db.delete(mirrorWorldResults);
       await db.delete(mirrorWorldSessions);await db.delete(mirrorWorldBossHistory);
       await db.delete(mirrorWorldBosses);
-      await db.delete(memberAliases);await db.delete(members);
+      await db.delete(memberAliases);await db.delete(memberChanges);await db.delete(members);
       await db.delete(officerSessions);await db.delete(officerAudit);
       await db.delete(officerAccounts);
     }
@@ -197,5 +197,36 @@ test('Mirror World: boss/session, human-reviewed leaderboard, privacy and audite
       assert.equal((await db.select().from(mirrorWorldResults)).filter(x=>x.sessionId===sid).length,3);
       assert.equal((await db.select().from(mirrorWorldResultHistory)).filter(x=>x.resultId===rid).length,1);
 
+      // A departure affects intake, not already stored encounter history.
+      const memberPath='/api/management/members/'+member.id+'/membership';
+      const departure={version:1,status:'LEFT',effectiveOn:'2026-11-20',reason:'Confirmed departure fixture',confirmed:true};
+      await request(app).patch(memberPath).set('Origin',origin).send(departure).expect(401);
+      await clerk.patch(memberPath).set('Origin',origin).send(departure).expect(403);
+      await officer.patch(memberPath).send(departure).expect(403);
+      await officer.patch('/api/management/members/'+member.id).set('Origin',origin).send({version:1,memberStatus:'LEFT'}).expect(422);
+      await officer.patch(memberPath).set('Origin',origin).send({...departure,status:'REMOVED'}).expect(403);
+      await officer.patch(memberPath).set('Origin',origin).send(departure).expect(200);
+      assert.equal((await leader.get(memberPath).expect(200)).body.history[0].to,'LEFT');
+      assert.equal((await leader.get(root+'/member-performance/'+member.id).expect(200)).body.entries.length,1);
+      const newSession=async(date:string)=>(await clerk.post(root+'/sessions').set('Origin',origin).send({bossId,startsAt:date+'T20:00:00+08:00',durationSeconds:600,rotation:null}).expect(201)).body.session.id as string;
+      const after=await newSession('2026-11-21');
+      const afterPath=root+'/sessions/'+after+'/results';
+      const afterIndex=await clerk.get(root+'/roster-index?sessionId='+after).expect(200);
+      assert.equal(afterIndex.body.members.find((m:{id:string})=>m.id===member.id).membershipEligibility,'excluded');
+      await clerk.post(afterPath).set('Origin',origin).send({...row,membershipReviewed:true}).expect(422);
+      await clerk.post(afterPath+'/batch').set('Origin',origin).send({reviewed:true,rows:[{...row,membershipReviewed:true}]}).expect(422);
+      const older=await newSession('2026-11-17');
+      const olderPath=root+'/sessions/'+older+'/results/batch';
+      await clerk.post(olderPath).set('Origin',origin).send({reviewed:true,rows:[row]}).expect(422);
+      await clerk.post(olderPath).set('Origin',origin).send({reviewed:true,rows:[{...row,membershipReviewed:true}]}).expect(201);
+      await leader.patch(memberPath).set('Origin',origin).send({...departure,status:'ACTIVE',effectiveOn:'2026-11-25',reason:'Confirmed return fixture'}).expect(409);
+      await leader.patch(memberPath).set('Origin',origin).send({...departure,version:2,status:'ACTIVE',effectiveOn:'2026-11-25',reason:'Confirmed return fixture'}).expect(200);
+      const returnSession=await newSession('2026-11-26');
+      await clerk.post(root+'/sessions/'+returnSession+'/results').set('Origin',origin).send(row).expect(201);
+      await clerk.post(afterPath).set('Origin',origin).send({...row,membershipReviewed:true}).expect(422);
+      const audit=await leader.get(memberPath).expect(200);
+      assert.equal(audit.body.member.id,member.id);
+      assert.equal(audit.body.member.memberStatus,'ACTIVE');
+      assert.equal(audit.body.history.length,2);
     }finally{await clear();await pool.end();}
   });

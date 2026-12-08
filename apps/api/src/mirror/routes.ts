@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
 import { members, memberAliases, mirrorWorldBosses, mirrorWorldSessions, mirrorWorldResults,
-  mirrorWorldResultHistory, mirrorWorldBossHistory, attendanceEvidence, mirrorBenchmarkPolicies, leagueWhaleTags } from '../db/schema.js';
+  mirrorWorldResultHistory, mirrorWorldBossHistory, attendanceEvidence, mirrorBenchmarkPolicies, leagueWhaleTags, memberChanges } from '../db/schema.js';
 import { actor, conflict, handleConstraint, invalid, noStore, notFound,
   reviewerOnly, wrap, type Guards } from '../ops/common.js';
 import { estimateAverageDps, estimateCharacterPower, parseDamageDisplay } from './damage.js';
@@ -13,6 +13,8 @@ import {rankSession} from './rankings.js';
 import {loadGearContexts,repairableGearContext} from './gear-context.js';
 import { buildMirrorTrends } from './insights.js';
 import {bossPresets,planBossPreset} from './boss-presets.js';
+import {manilaDate,membershipAt,membershipTransition,type MembershipTransition} from '../roster/membership.js';
+import type {NodePgDatabase} from 'drizzle-orm/node-postgres';
 
 const base = '/api/management/mirror-world';
 const uuid = z.string().uuid();
@@ -38,7 +40,7 @@ const resultFields = z.object({
   damageRaw:z.string().trim().min(1).max(32),
   sourceReference:z.string().trim().min(3).max(255),
   evidenceUploadId:uuid.nullable().default(null),
-  reviewed:z.literal(true)
+  reviewed:z.literal(true),membershipReviewed:z.literal(true).optional()
 }).strict();
 const editFields = resultFields.extend({
   version:z.number().int().min(1),
@@ -50,6 +52,16 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
   app.use(base,noStore,guards.authenticate,guards.ready);
   const activeSession=isNull(mirrorWorldSessions.archivedAt);
   const activeById=(id:string)=>and(eq(mirrorWorldSessions.id,id),activeSession);
+  async function membershipStates(source:Pick<NodePgDatabase,'select'>,people:{id:string;memberStatus:string;joinedOn:string|null}[],date:Date){
+    if(!people.length)return new Map<string,ReturnType<typeof membershipAt>>();
+    const records=await source.select({memberId:memberChanges.memberId,changes:memberChanges.changes}).from(memberChanges).where(and(eq(memberChanges.action,'MEMBERSHIP_CHANGED'),inArray(memberChanges.memberId,people.map(p=>p.id))));
+    const events=new Map<string,MembershipTransition[]>();
+    for(const record of records){const event=membershipTransition(record.changes);if(event)events.set(record.memberId,[...(events.get(record.memberId)??[]),event]);}
+    return new Map(people.map(p=>[p.id,membershipAt(p,events.get(p.id)??[],manilaDate(date))]));
+  }
+  const allowedMembership=(state:ReturnType<typeof membershipAt>|undefined,reviewed?:true)=>state==='eligible'||(state==='review'&&reviewed===true);
+  const membershipError='Selected member is outside the encounter membership period or requires historical membership confirmation; refresh and review';
+
 
   const policyInput=z.object({
     version:z.number().int().min(0).max(2147483646),
@@ -366,15 +378,20 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
   /** Roster identities and historic aliases for the local OCR review dialog.
    * Human matching remains mandatory if a detected name is ambiguous.
    */
-  app.get(base+'/roster-index',wrap(async(_req,res)=>{
+  app.get(base+'/roster-index',wrap(async(req,res)=>{
+    const query=z.object({sessionId:uuid.optional()}).strict().safeParse(req.query);
+    if(!query.success){invalid(res);return;}
+    const session=query.data.sessionId?await sessionDetail(query.data.sessionId):null;
+    if(query.data.sessionId&&!session){notFound(res);return;}
     const people=await db.select({
-      id:members.id,characterName:members.characterName,memberStatus:members.memberStatus
+      id:members.id,characterName:members.characterName,memberStatus:members.memberStatus,joinedOn:members.joinedOn,version:members.version
     }).from(members).orderBy(members.characterName,members.id).limit(1001);
+    const eligibility=session?await membershipStates(db,people.slice(0,1000),session.startsAt):null;
     const history=await db.select({memberId:memberAliases.memberId,alias:memberAliases.alias})
       .from(memberAliases).orderBy(memberAliases.memberId,memberAliases.alias).limit(10001);
     const aliases=new Map<string,string[]>();
     for(const row of history)aliases.set(row.memberId,[...(aliases.get(row.memberId)??[]),row.alias]);
-    res.json({members:people.slice(0,1000).map(p=>({...p,aliases:aliases.get(p.id)??[]})),truncated:people.length>1000||history.length>10000});
+    res.json({members:people.slice(0,1000).map(p=>({...p,aliases:aliases.get(p.id)??[],membershipEligibility:eligibility?.get(p.id)})),truncated:people.length>1000||history.length>10000});
   }));
 
   /** One reviewed screenshot may contain many rows. Save the whole reviewed
@@ -420,6 +437,9 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
         // also protects against concurrent writes from the legacy manual path.
         const [locked]=await tx.select({id:mirrorWorldSessions.id,startsAt:mirrorWorldSessions.startsAt}).from(mirrorWorldSessions).where(activeById(id.data)).for('update');
         if(!locked)return 'missing' as const;
+        const people=await tx.select({id:members.id,memberStatus:members.memberStatus,joinedOn:members.joinedOn}).from(members).where(inArray(members.id,memberIds)).orderBy(members.id).for('share');
+        const eligibility=await membershipStates(tx,people,locked.startsAt);
+        if(body.data.rows.some(row=>!allowedMembership(eligibility.get(row.memberId),row.membershipReviewed)))return 'membership' as const;
         const prior=await tx.select({memberId:mirrorWorldResults.memberId,rank:mirrorWorldResults.rank}).from(mirrorWorldResults).where(eq(mirrorWorldResults.sessionId,id.data));
         const priorMembers=new Set(prior.map(r=>r.memberId)),priorRanks=new Set(prior.flatMap(r=>r.rank===null?[]:[r.rank]));
         if(memberIds.some(m=>priorMembers.has(m))||ranks.some(r=>priorRanks.has(r)))return 'overlap' as const;
@@ -429,13 +449,17 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
           if(found.length!==evidenceIds.length)return 'evidence' as const;
         }
         const contexts=await loadGearContexts(tx,locked.startsAt,memberIds);
-        return tx.insert(mirrorWorldResults).values(body.data.rows.map((row,i)=>({
+        const inserted=await tx.insert(mirrorWorldResults).values(body.data.rows.map((row,i)=>({
           sessionId:id.data,memberId:row.memberId,rank:row.rank,damageRaw:row.damageRaw,
           damageEstimate:parsed[i]!.normalized,approximate:parsed[i]!.approximate,gearContext:contexts.get(row.memberId)??null,
           sourceReference:row.sourceReference,evidenceUploadId:row.evidenceUploadId,reviewedBy:actor(res).id
         }))).returning({id:mirrorWorldResults.id});
+        const reviewed=body.data.rows.filter(row=>eligibility.get(row.memberId)==='review');
+        if(reviewed.length)await tx.insert(memberChanges).values(reviewed.map(row=>({memberId:row.memberId,actorId:actor(res).id,action:'MEMBERSHIP_REVIEW',changes:{sessionId:id.data,sourceReference:row.sourceReference,encounterOn:manilaDate(locked.startsAt)}})));
+        return inserted;
       });
       if(result==='missing'){notFound(res);return;}
+      if(result==='membership'){res.status(422).json({error:membershipError});return;}
       if(result==='overlap'){res.status(409).json({error:'A selected member or rank is already saved; refresh this session and resolve overlaps'});return;}
       if(result==='evidence'){res.status(422).json({error:'Referenced screenshot evidence does not exist'});return;}
       res.status(201).json({created:result.length,ids:result.map(row=>row.id)});
@@ -454,6 +478,10 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
       const result=await db.transaction(async tx=>{
       const [session]=await tx.select({startsAt:mirrorWorldSessions.startsAt}).from(mirrorWorldSessions).where(activeById(id.data)).for('update');
       if(!session)return null;
+      const people=await tx.select({id:members.id,memberStatus:members.memberStatus,joinedOn:members.joinedOn}).from(members).where(eq(members.id,body.data.memberId)).for('share');
+      const eligibility=(await membershipStates(tx,people,session.startsAt)).get(body.data.memberId);
+      if(!allowedMembership(eligibility,body.data.membershipReviewed))return 'membership' as const;
+      if(eligibility==='review')await tx.insert(memberChanges).values({memberId:body.data.memberId,actorId:actor(res).id,action:'MEMBERSHIP_REVIEW',changes:{sessionId:id.data,sourceReference:body.data.sourceReference,encounterOn:manilaDate(session.startsAt)}});
       const contexts=await loadGearContexts(tx,session.startsAt,[body.data.memberId]);
       const [created]=await tx.insert(mirrorWorldResults).values({
         sessionId:id.data,memberId:body.data.memberId,rank:body.data.rank,
@@ -464,6 +492,7 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
       return created;
       });
       if(!result){notFound(res);return;}
+      if(result==='membership'){res.status(422).json({error:membershipError});return;}
       res.status(201).json({result});
     }catch(error){if(!handleConstraint(error,res))throw error;}
   }));
@@ -486,6 +515,10 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
         if(before.memberId!==body.data.memberId){
           const [session]=await tx.select({startsAt:mirrorWorldSessions.startsAt}).from(mirrorWorldSessions).where(activeById(id.data)).limit(1);
           if(!session)return null;
+          const people=await tx.select({id:members.id,memberStatus:members.memberStatus,joinedOn:members.joinedOn}).from(members).where(eq(members.id,body.data.memberId)).for('share');
+          const eligibility=(await membershipStates(tx,people,session.startsAt)).get(body.data.memberId);
+          if(!allowedMembership(eligibility,body.data.membershipReviewed))return 'membership' as const;
+          // Record the explicit confirmation only after a successful correction, in the existing correction audit.
           const contexts=await loadGearContexts(tx,session.startsAt,[body.data.memberId]);
           gearContext=contexts.get(body.data.memberId)??null;
         }
@@ -505,12 +538,13 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
             sourceReference:before.sourceReference,evidenceUploadId:before.evidenceUploadId,gearContext:before.gearContext
           },after:{
             memberId:after.memberId,rank:after.rank,damageRaw:after.damageRaw,
-            sourceReference:after.sourceReference,evidenceUploadId:after.evidenceUploadId,gearContext:after.gearContext
+            sourceReference:after.sourceReference,evidenceUploadId:after.evidenceUploadId,gearContext:after.gearContext,...(body.data.membershipReviewed?{membershipReviewed:true}:{})
           },reason:body.data.reason,changedBy:actor(res).id
         });
         return after;
       });
       if(updated===null){notFound(res);return;}
+      if(updated==='membership'){res.status(422).json({error:membershipError});return;}
       if(updated==='conflict'){conflict(res);return;}
       res.json({result:updated});
     }catch(error){if(!handleConstraint(error,res))throw error;}

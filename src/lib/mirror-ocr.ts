@@ -10,6 +10,8 @@ export type RosterIdentity = {
   id: string;
   characterName: string;
   memberStatus?: string;
+  version?: number;
+  membershipEligibility?: 'eligible'|'excluded'|'review';
   aliases?: string[];
 };
 

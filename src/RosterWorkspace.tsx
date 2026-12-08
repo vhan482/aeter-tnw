@@ -9,6 +9,8 @@ import {knownGearScore} from './lib/member-export';
 import {emptyRegistryFilters,filterRegistry,registryOptions,unknownFilter,type RegistryFilters} from './lib/registry-filters';
 import {RivalWhalePanel,whaleRequest} from './RegistryWhalePanel';
 import type {WhaleIdentity} from './lib/league-whales';
+import {MemberMembershipPanel} from './MemberMembershipPanel';
+import {membershipLabels,isFormer,type MembershipStatus} from './lib/member-membership';
 import {MemberPerformanceProfile} from './MemberPerformanceProfile';
 import {MemberMirrorProfile} from './MemberMirrorProfile';
 import {MemberPvpOverview} from './MemberPvpOverview';
@@ -17,7 +19,7 @@ import { GuildLeagueView } from './GuildLeagueWorkspace';
 
 type Role = 'GUILD_LEADER' | 'OFFICER' | 'CLERK';
 type Officer = { id:string; username:string; displayName:string; role:Role };
-type Status = 'ACTIVE'|'INACTIVE'|'ON_LEAVE'|'LEFT';
+type Status = MembershipStatus;
 type Member = {
   id:string; characterName:string; jobClass:string|null; guildRole:string|null; combatRole:string|null;
   memberStatus:Status; joinedOn:string|null; legacyId:string|null; version:number;
@@ -27,7 +29,7 @@ type LegacyCandidate = MemberBody & { legacyId:string };
 const initial: MemberBody = {
   characterName:'',jobClass:null,guildRole:null,combatRole:null,memberStatus:'ACTIVE',joinedOn:null
 };
-const labels:Record<Status,string>={ACTIVE:'Active',INACTIVE:'Inactive',ON_LEAVE:'On leave',LEFT:'Left guild'};
+const labels:Record<Status,string>=membershipLabels;
 const roles=['DPS','Tank','Healer','Support','Flex'];
 async function call<T>(path:string,options:RequestInit={},onExpired?:()=>void):Promise<T>{
   const res=await fetch(path,{
@@ -53,7 +55,7 @@ function legacyRoster():LegacyCandidate[]{
     if(!entry || typeof entry!=='object')throw new Error(`Invalid legacy row ${index+1}`);
     const row=entry as Record<string,unknown>;
     const field=(key:string)=>typeof row[key]==='string'?String(row[key]).trim():'';
-    const status:Record<string,Status>={'Active':'ACTIVE','Inactive':'INACTIVE','On Leave':'ON_LEAVE','Left':'LEFT'};
+    const status:Record<string,Status>={'Active':'ACTIVE','Inactive':'INACTIVE','On Leave':'ON_LEAVE','Left':'LEFT','Removed':'REMOVED'};
     const characterName=field('Character Name'), legacyId=field('Member ID');
     if(!characterName||!legacyId)throw new Error(`Missing member name or legacy ID in row ${index+1}`);
     if(!status[field('Status')] && field('Status'))throw new Error(`Unknown status for ${characterName}`);
@@ -85,7 +87,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const [advanced,setAdvanced]=useState(false);
   const [profileTab,setProfileTab]=useState<'overview'|'league'|'mirror'>('overview');
-  const [filters,setFilters]=useState<RegistryFilters>({...emptyRegistryFilters});
+  const [filters,setFilters]=useState<RegistryFilters>({...emptyRegistryFilters,status:'current'});
   const [registryPage,setRegistryPage]=useState(0);
   function changeFilter<K extends keyof RegistryFilters>(key:K,value:RegistryFilters[K]){setFilters(old=>({...old,[key]:value}));setRegistryPage(0);}
   const [loading,setLoading]=useState(true);
@@ -120,12 +122,13 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
     finally{setWhaleBusy(false);}
   }
   const observations=useMemo(()=>new Map((syncPlan?.entries??[]).filter(r=>r.state==='matched'&&r.memberId).map(r=>[r.memberId!,r.row])),[syncPlan]);
+  const membershipCandidates=syncPlan?.snapshot?members.filter(m=>isFormer(m.memberStatus)?observations.has(m.id):!observations.has(m.id)):[];
   const selected=members.find(m=>m.id===selectedId)||null;
   const filtered=useMemo(()=>filterRegistry(members,observations,whaleReady?filters:{...filters,whale:''},whaleNames),[members,observations,filters,whaleNames,whaleReady]);
   const filterOptions=useMemo(()=>({job:registryOptions(members,observations,'job'),role:registryOptions(members,observations,'role'),position:registryOptions(members,observations,'position')}),[members,observations]);
   const page=Math.min(registryPage,Math.max(0,Math.ceil(filtered.length/25)-1));
   const shown=filtered.slice(page*25,(page+1)*25);
-  const filtering=Object.keys(emptyRegistryFilters).some(k=>filters[k as keyof RegistryFilters]!==emptyRegistryFilters[k as keyof RegistryFilters]);
+  const filtering=Object.keys(emptyRegistryFilters).some(k=>filters[k as keyof RegistryFilters]!== (k==='status'?'current':emptyRegistryFilters[k as keyof RegistryFilters]));
 
   // Registry filters cover the entire loaded roster, not merely its first API page.
   async function fetchRegistry(){
@@ -156,6 +159,19 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
     return ()=>{mounted=false;};
   },[onExpired,section]);
 
+  async function exportCurrentMembers(){
+    setBusy(true);setError('');setMessage('');
+    try{
+      const data=await fetchRegistry();
+      if(data.total>data.members.length)throw Error('Current roster is incomplete; reload before exporting.');
+      const current=data.members.filter(m=>!isFormer(m.memberStatus)&&m.memberStatus in membershipLabels);
+      const quote=(s:string)=>'"'+(/^[\s]*[=+\-@]|^[\t\r\n']/.test(s)?"'"+s:s).replaceAll('"','""')+'"';
+      const cells=[['Player','Class','Combat Role','Guild Rank','Membership','Joined On'],...current.map(m=>[m.characterName,m.jobClass??'',m.combatRole??'',m.guildRole??'',labels[m.memberStatus]??m.memberStatus,m.joinedOn??''])];
+      const url=URL.createObjectURL(new Blob(['\uFEFF'+cells.map(row=>row.map(quote).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
+      const a=document.createElement('a');a.href=url;a.download='aeternum-current-members.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      setMessage('Exported '+current.length+' current member profiles. Former members excluded.');
+    }catch(e){setError(e instanceof Error?e.message:'Roster export failed');}finally{setBusy(false);}
+  }
   function edit(member:Member){
     setSelectedId(member.id);setForm({
       characterName:member.characterName,jobClass:member.jobClass,
@@ -242,19 +258,20 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
       <div hidden={!!selected||adding||editing}>
       <RegistryClassComposition members={members} observations={observations} total={total} loading={loading} snapshotAvailable={!!syncPlan?.snapshot} selectedClass={filters.status==='ACTIVE'?filters.job:null} onClass={key=>{setFilters({...emptyRegistryFilters,status:'ACTIVE',job:key});setRegistryPage(0);}}/>
       <RegistrySnapshotSync onExpired={onExpired} onPlan={setSyncPlan} onSynced={()=>loadMembers()} refreshToken={syncRefresh}/>
+      {syncPlan?.snapshot&&membershipCandidates.length>0&&<details className="roster-card officer-secondary"><summary>Review possible membership changes ({membershipCandidates.length})</summary><p className="roster-note">Compare the latest Dossier with the registry. A missing exact match does not prove departure; the source may be partial or the player may have renamed. A former member appearing in a snapshot does not prove rejoining. Review evidence and record confirmed changes on the member profile.</p><div className="roster-table-wrap"><table><thead><tr><th>Player</th><th>Current status</th><th>Snapshot observation</th><th></th></tr></thead><tbody>{membershipCandidates.map(m=><tr key={m.id}><td>{m.characterName}</td><td>{labels[m.memberStatus]}</td><td>{observations.has(m.id)?'Present in latest snapshot':'No exact registry match in latest snapshot'}</td><td><button type="button" onClick={()=>{setSelectedId(m.id);setAdding(false);setEditing(false);setProfileTab('overview');}}>Review profile</button></td></tr>)}</tbody></table></div></details>}
       </div>
       <div className="roster-layout registry-wide">
         <section className="roster-card roster-registry" hidden={!!selected||adding||editing}>
-          <div className="roster-card-title"><div><h2>Guild roster</h2><p>Find members and open their performance profiles.</p></div><button onClick={startNew}>+ Add member</button></div>
+          <div className="roster-card-title"><div><h2>Guild roster</h2><p>Find current or former members and open their performance profiles. Current members shown by default.</p></div><div className="roster-row-actions"><button type="button" disabled={busy||loading} onClick={()=>void exportCurrentMembers()}>Export current members</button><button onClick={startNew}>+ Add member</button></div></div>
           <div className="registry-filters">
             <label className="roster-field registry-filter-search">Search member<input value={filters.search} onChange={e=>changeFilter('search',e.target.value)} placeholder="Search character name…" /></label>
             <label className="roster-field">Class<select value={filters.job} onChange={e=>changeFilter('job',e.target.value)}><option value="">All classes</option>{filterOptions.job.map(value=><option key={value} value={value}>{value===unknownFilter?'Unknown class':value.slice(6)}</option>)}</select></label>
             <label className="roster-field">Sort by<select value={filters.sort} onChange={e=>changeFilter('sort',e.target.value)}><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="gr-desc">Highest GR</option><option value="gr-asc">Lowest GR</option></select></label>
           </div>
-          <button type="button" aria-expanded={advanced} aria-controls="registry-advanced" onClick={()=>setAdvanced(v=>!v)}>{advanced?'Hide additional filters':'More filters'}{filters.role||filters.position||filters.status||filters.score||filters.whale||filters.snapshotOnly?' · Active':''}</button>
+          <button type="button" aria-expanded={advanced} aria-controls="registry-advanced" onClick={()=>setAdvanced(v=>!v)}>{advanced?'Hide additional filters':'More filters'}{filters.role||filters.position||filters.status!=='current'||filters.score||filters.whale||filters.snapshotOnly?' · Active':''}</button>
           <div id="registry-advanced" hidden={!advanced} className="registry-advanced">
             {(['role','position'] as const).map(field=><label key={field} className="roster-field">{field==='role'?'Combat role':'Guild position'}<select value={filters[field]} onChange={e=>changeFilter(field,e.target.value)}><option value="">All</option>{filterOptions[field].map(value=><option key={value} value={value}>{value===unknownFilter?'Unknown / unassigned':value.slice(6)}</option>)}</select></label>)}
-            <label className="roster-field">Status<select value={filters.status} onChange={e=>changeFilter('status',e.target.value)}><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+            <label className="roster-field">Status<select value={filters.status} onChange={e=>changeFilter('status',e.target.value)}><option value="current">Current members</option><option value="former">Former members</option><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
             <label className="roster-field">Dossier GR<select value={filters.score} onChange={e=>changeFilter('score',e.target.value)}><option value="">All scores</option><option value="known">Known GR</option><option value="unknown">Unknown / zero GR</option></select></label>
             <label className="roster-field">Whale designation<select disabled={!whaleReady} value={filters.whale} onChange={e=>changeFilter('whale',e.target.value)}><option value="">All members</option><option value="marked">Marked whales</option><option value="unmarked">Not marked</option></select></label>
 
@@ -263,7 +280,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
           </div>
           {whaleError&&<p role="alert" className="roster-error">{whaleError}</p>}
           <div className="roster-row-actions"><small className="roster-note">{whaleReady?members.filter(isWhale).length+' marked whales · manual designation': 'Whale tags unavailable or loading'}</small><button type="button" disabled={whaleBusy} onClick={()=>{setWhaleReload(v=>v+1);setWhaleVersion(v=>v+1);}}>Refresh tags</button></div>
-          <div className="registry-filter-summary"><span>{filtered.length} of {members.length} loaded members{total>members.length?' (partial roster)':''}</span><button type="button" disabled={!filtering} onClick={()=>{setFilters({...emptyRegistryFilters});setRegistryPage(0);}}>Clear filters</button></div>
+          <div className="registry-filter-summary"><span>{filtered.length} of {members.length} loaded members{total>members.length?' (partial roster)':''}</span><button type="button" disabled={!filtering} onClick={()=>{setFilters({...emptyRegistryFilters,status:'current'});setRegistryPage(0);}}>Reset filters</button></div>
           {loading?<p>Loading roster…</p>:<div className="roster-table-wrap"><table><thead><tr>
             <th>Character</th><th>Class / combat role</th><th>Status</th><th>Dossier GR</th><th></th>
           </tr></thead><tbody>
@@ -291,8 +308,8 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
               <label className="roster-field">Combat role<select value={form.combatRole??''} onChange={e=>setForm({...form,combatRole:clean(e.target.value)})}>
                 <option value="">Unknown</option>{roles.map(r=><option key={r} value={r}>{r}</option>)}</select></label>
               <Field title="In-game guild rank (not login role)" value={form.guildRole} onChange={v=>setForm({...form,guildRole:clean(v)})}/>
-              <label className="roster-field">Status<select value={form.memberStatus} onChange={e=>setForm({...form,memberStatus:e.target.value as Status})}>
-                {Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+              <label className="roster-field">Status<select disabled={editing||officer.role==='CLERK'} value={form.memberStatus} onChange={e=>setForm({...form,memberStatus:e.target.value as Status})}>
+                {Object.entries(labels).filter(([k])=>k!=='REMOVED'||officer.role==='GUILD_LEADER'||form.memberStatus==='REMOVED').map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>{editing&&<small>Use Membership management to record a dated status change.</small>}</label>
               <label className="roster-field">Joined on<input type="date" value={form.joinedOn??''} onChange={e=>setForm({...form,joinedOn:clean(e.target.value)})}/></label>
               <button type="submit" className="roster-primary" disabled={busy}>{busy?'Saving…':'Save member'}</button>
             </form>
@@ -304,6 +321,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
               <span>Guild rank: <b>{observations.get(selected.id)?.position??selected.guildRole??'—'}</b></span>
               <span>Joined: <b>{selected.joinedOn||'Unknown'}</b></span>
               </div>
+            <MemberMembershipPanel key={selected.id} member={selected} role={officer.role} onExpired={onExpired} onChanged={()=>loadMembers()}/>
             <details><summary>Record details</summary><p className="roster-note">Record version: {selected.version}. Member identities are linked by stable member ID.</p></details>
             <div className="member-performance-gr"><small>Latest Dossier GR</small><strong>{knownGearScore(observations.get(selected.id))?.toLocaleString()??'—'}</strong><span>{observations.has(selected.id)&&syncPlan?.snapshot?new Date(syncPlan.snapshot.capturedAt??syncPlan.snapshot.createdAt).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'No matched latest observation'}</span></div>
             <div className="member-performance-tabs profile-navigation" role="group" aria-label="Member profile sections">{([["overview","Overview"],["league","Guild League"],["mirror","Mirror World"]] as const).map(([key,label])=><button type="button" key={key} aria-pressed={profileTab===key} onClick={()=>setProfileTab(key)}>{label}</button>)}</div>
