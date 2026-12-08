@@ -7,7 +7,8 @@ import { members, memberAliases, mirrorWorldBosses, mirrorWorldSessions, mirrorW
   mirrorWorldResultHistory, mirrorWorldBossHistory, attendanceEvidence } from '../db/schema.js';
 import { actor, conflict, handleConstraint, invalid, noStore, notFound,
   reviewerOnly, wrap, type Guards } from '../ops/common.js';
-import { estimateAverageDps, parseDamageDisplay } from './damage.js';
+import { estimateAverageDps, estimateCharacterPower, parseDamageDisplay } from './damage.js';
+import {loadGearContexts} from './gear-context.js';
 import { buildMirrorTrends } from './insights.js';
 import {bossPresets,planBossPreset} from './boss-presets.js';
 
@@ -26,7 +27,7 @@ const bossEditBody=bossBody.extend({
 const sessionBody = z.object({
   bossId:uuid,
   startsAt:z.string().datetime({offset:true}),
-  durationSeconds:z.number().int().min(60).max(7200).default(900),
+  durationSeconds:z.number().int().min(60).max(7200).default(600),
   rotation:optionalName(80)
 }).strict();
 const resultFields = z.object({
@@ -224,7 +225,8 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
       .limit(500);
     const results=rows.map(({result,characterName})=>({
       ...result,characterName,
-      averageDpsEstimate:estimateAverageDps(result.damageEstimate,session.durationSeconds)
+      averageDpsEstimate:estimateAverageDps(result.damageEstimate,session.durationSeconds),
+      characterPower:estimateCharacterPower(result.damageEstimate,result.gearContext?.gearScore)
     }));
     res.json({session,results});
   }));
@@ -285,7 +287,7 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
       const result=await db.transaction(async tx=>{
         // Serialize reviewed batch imports for this session. Unique member index
         // also protects against concurrent writes from the legacy manual path.
-        const [locked]=await tx.select({id:mirrorWorldSessions.id}).from(mirrorWorldSessions).where(eq(mirrorWorldSessions.id,id.data)).for('update');
+        const [locked]=await tx.select({id:mirrorWorldSessions.id,startsAt:mirrorWorldSessions.startsAt}).from(mirrorWorldSessions).where(eq(mirrorWorldSessions.id,id.data)).for('update');
         if(!locked)return 'missing' as const;
         const prior=await tx.select({memberId:mirrorWorldResults.memberId,rank:mirrorWorldResults.rank}).from(mirrorWorldResults).where(eq(mirrorWorldResults.sessionId,id.data));
         const priorMembers=new Set(prior.map(r=>r.memberId)),priorRanks=new Set(prior.flatMap(r=>r.rank===null?[]:[r.rank]));
@@ -295,9 +297,10 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
           const found=await tx.select({id:attendanceEvidence.id}).from(attendanceEvidence).where(inArray(attendanceEvidence.id,evidenceIds));
           if(found.length!==evidenceIds.length)return 'evidence' as const;
         }
+        const contexts=await loadGearContexts(tx,locked.startsAt,memberIds);
         return tx.insert(mirrorWorldResults).values(body.data.rows.map((row,i)=>({
           sessionId:id.data,memberId:row.memberId,rank:row.rank,damageRaw:row.damageRaw,
-          damageEstimate:parsed[i]!.normalized,approximate:parsed[i]!.approximate,
+          damageEstimate:parsed[i]!.normalized,approximate:parsed[i]!.approximate,gearContext:contexts.get(row.memberId)??null,
           sourceReference:row.sourceReference,evidenceUploadId:row.evidenceUploadId,reviewedBy:actor(res).id
         }))).returning({id:mirrorWorldResults.id});
       });
@@ -313,17 +316,18 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
     if(!id.success||!body.success){invalid(res);return;}
     const parsed=parseDamageDisplay(body.data.damageRaw);
     if(!parsed){res.status(422).json({error:'Unrecognized damage display; review the screenshot value'});return;}
-    const [session]=await db.select({id:mirrorWorldSessions.id}).from(mirrorWorldSessions)
+    const [session]=await db.select({id:mirrorWorldSessions.id,startsAt:mirrorWorldSessions.startsAt}).from(mirrorWorldSessions)
       .where(eq(mirrorWorldSessions.id,id.data)).limit(1);
     if(!session){notFound(res);return;}
     const [member]=await db.select({id:members.id}).from(members)
       .where(eq(members.id,body.data.memberId)).limit(1);
     if(!member){notFound(res);return;}
     try{
+      const contexts=await loadGearContexts(db,session.startsAt,[body.data.memberId]);
       const [result]=await db.insert(mirrorWorldResults).values({
         sessionId:id.data,memberId:body.data.memberId,rank:body.data.rank,
         damageRaw:body.data.damageRaw,damageEstimate:parsed.normalized,
-        approximate:parsed.approximate,sourceReference:body.data.sourceReference,
+        approximate:parsed.approximate,gearContext:contexts.get(body.data.memberId)??null,sourceReference:body.data.sourceReference,
         evidenceUploadId:body.data.evidenceUploadId,reviewedBy:actor(res).id
       }).returning();
       res.status(201).json({result});
@@ -342,7 +346,15 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
           eq(mirrorWorldResults.id,resultId.data),eq(mirrorWorldResults.sessionId,id.data))).limit(1);
         if(!before)return null;
         if(before.version!==body.data.version)return 'conflict' as const;
+        let gearContext=before.gearContext;
+        if(before.memberId!==body.data.memberId){
+          const [session]=await tx.select({startsAt:mirrorWorldSessions.startsAt}).from(mirrorWorldSessions).where(eq(mirrorWorldSessions.id,id.data)).limit(1);
+          if(!session)return null;
+          const contexts=await loadGearContexts(tx,session.startsAt,[body.data.memberId]);
+          gearContext=contexts.get(body.data.memberId)??null;
+        }
         const [after]=await tx.update(mirrorWorldResults).set({
+          gearContext,
           memberId:body.data.memberId,rank:body.data.rank,damageRaw:body.data.damageRaw,
           damageEstimate:parsed.normalized,approximate:parsed.approximate,
           sourceReference:body.data.sourceReference,evidenceUploadId:body.data.evidenceUploadId,
@@ -354,10 +366,10 @@ export function registerMirrorWorldRoutes(app:Express,pool:pg.Pool,guards:Guards
         await tx.insert(mirrorWorldResultHistory).values({
           resultId:before.id,before:{
             memberId:before.memberId,rank:before.rank,damageRaw:before.damageRaw,
-            sourceReference:before.sourceReference,evidenceUploadId:before.evidenceUploadId
+            sourceReference:before.sourceReference,evidenceUploadId:before.evidenceUploadId,gearContext:before.gearContext
           },after:{
             memberId:after.memberId,rank:after.rank,damageRaw:after.damageRaw,
-            sourceReference:after.sourceReference,evidenceUploadId:after.evidenceUploadId
+            sourceReference:after.sourceReference,evidenceUploadId:after.evidenceUploadId,gearContext:after.gearContext
           },reason:body.data.reason,changedBy:actor(res).id
         });
         return after;
