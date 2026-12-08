@@ -1,46 +1,71 @@
 import {useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
 import {type RosterIdentity,readScreenshotWithNativeOcr,matchRosterIdentity} from './lib/mirror-ocr';
 import {proposedRows,rowIssues,alreadySaved,bulkSelectableRows,MAX_MIRROR_PAGES,MAX_MIRROR_BYTES,MAX_MIRROR_ROWS,type ReviewRow,type SavedRow} from './lib/mirror-batch';
+import {isFormer,membershipLabel,membershipAllowed,requestMembershipChange} from './lib/member-membership';
 import {uploadMirrorEvidence} from './lib/mirror-evidence';
 import {readMirrorSheet,downloadMirrorSheet,type MirrorSheetRow} from './lib/mirror-sheet';
 import {readMirrorScreenshotWithTesseract,verifyMirrorScreenshot} from './lib/tesseract-reader';
 type Source={id:number;file:File|null;hash:string;source:string;text:string;rows:ReviewRow[];status:string;sheet?:boolean};
-type Props={sessionId:string;existing:SavedRow[];onExpired:()=>void;onSaved:()=>Promise<void>|void;onBusyChange?:(busy:boolean)=>void};
+type Props={sessionId:string;role:'GUILD_LEADER'|'OFFICER'|'CLERK';existing:SavedRow[];onExpired:()=>void;onSaved:()=>Promise<void>|void;onBusyChange?:(busy:boolean)=>void};
 const base='/api/management/mirror-world';
 const msg=(e:unknown)=>e instanceof Error?e.message:'Unable to process screenshot';
 const title=(p:Source)=>p.file?.name??(p.source||'Manual transcription');
 const PAGE_SIZE=25;
 function cleanReference(s:string){return s.replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,255);}
 async function fingerprint(file:File){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('');}
-export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChange}:Props){
+export function MirrorOcrReview({sessionId,role,existing,onExpired,onSaved,onBusyChange}:Props){
  const [roster,setRoster]=useState<RosterIdentity[]>([]),[rosterReady,setRosterReady]=useState(false),[rosterReload,setRosterReload]=useState(0);
  const [sources,setSources]=useState<Source[]>([]),[activeId,setActiveId]=useState<number|null>(null),[url,setUrl]=useState('');
  const [ack,setAck]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[progress,setProgress]=useState(''),[enhance,setEnhance]=useState(true),[sourceFilter,setSourceFilter]=useState('all'),[page,setPage]=useState(0);
+ const [hideFormer,setHideFormer]=useState(false);
  const nextId=useRef(1),nextManual=useRef(1),locked=useRef(false),alive=useRef(true),uploaded=useRef(new Map<number,{id:string;originalName:string}>());
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{
    let current=true;setRosterReady(false);
-   void fetch(base+'/roster-index',{credentials:'same-origin',cache:'no-store'}).then(async res=>{
+   void fetch(base+'/roster-index?sessionId='+encodeURIComponent(sessionId),{credentials:'same-origin',cache:'no-store'}).then(async res=>{
      if(res.status===401)onExpired();if(!res.ok)throw Error('Could not load member and alias index');
      return res.json() as Promise<{members:RosterIdentity[];truncated?:boolean}>;
    }).then(data=>{if(current){setRoster(data.members);setRosterReady(true);if(data.truncated)setError('Member index is incomplete; only loaded identities can be selected.');}}).catch(e=>{if(current)setError(msg(e));});
    return()=>{current=false;};
- },[onExpired,rosterReload]);
+ },[onExpired,rosterReload,sessionId]);
  const active=sources.find(p=>p.id===activeId)??null;
  useEffect(()=>{if(!active?.file){setUrl('');return;}const u=URL.createObjectURL(active.file);setUrl(u);return()=>URL.revokeObjectURL(u);},[active?.file]);
  const rows=useMemo(()=>sources.flatMap(p=>p.rows),[sources]);
+ const byId=new Map(roster.map(m=>[m.id,m]));
+ const eligible=(r:ReviewRow)=>membershipAllowed(byId.get(r.memberId),r.membershipReviewed);
+ const formerCount=rows.filter(r=>isFormer(byId.get(r.memberId)?.memberStatus)).length;
  const approved=rows.filter(r=>r.selected);
  const flags=useMemo(()=>rowIssues(rows,existing),[rows,existing]);
  const selectedFlags=rowIssues(approved,existing);
- const issues=approved.filter(r=>(selectedFlags.get(r.key)?.length??0)>0||!sources.some(p=>p.id===r.pageId&&(p.file||cleanReference(p.source).length>=3)));
+ const issues=approved.filter(r=>!eligible(r)||(selectedFlags.get(r.key)?.length??0)>0||!sources.some(p=>p.id===r.pageId&&(p.file||cleanReference(p.source).length>=3)));
  const canSave=rosterReady&&!busy&&ack&&approved.length>0&&approved.length<=MAX_MIRROR_ROWS&&!issues.length;
- const visible=sourceFilter==='all'?rows:rows.filter(r=>String(r.pageId)===sourceFilter);
+ const visible=rows.filter(r=>(sourceFilter==='all'||String(r.pageId)===sourceFilter)&&(!hideFormer||!isFormer(byId.get(r.memberId)?.memberStatus)));
  const current=Math.min(page,Math.max(0,Math.ceil(visible.length/PAGE_SIZE)-1));
  const patch=(id:number,changes:Partial<Source>)=>{setSources(old=>old.map(p=>p.id===id?{...p,...changes}:p));setAck(false);};
  function patchRow(key:string,changes:Partial<ReviewRow>){setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>r.key===key?{...r,...changes}:r)})));setAck(false);}
  async function run(fn:()=>Promise<void>){
    if(locked.current)return;locked.current=true;setBusy(true);onBusyChange?.(true);setError('');setNotice('');
    try{await fn();}catch(e){if(alive.current)setError(msg(e));}finally{locked.current=false;if(alive.current){setBusy(false);setProgress('');onBusyChange?.(false);}}
+ }
+ async function markLeft(member:RosterIdentity){
+   await run(async()=>{
+     if(!await requestMembershipChange(member,'LEFT',onExpired))return;
+     setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>r.memberId===member.id?{...r,selected:false,membershipReviewed:false}:r)})));
+     setAck(false);setRosterReady(false);setRosterReload(v=>v+1);setNotice(member.characterName+' marked left; historical records are unchanged.');
+   });
+ }
+ async function recheckMembership(){
+   const res=await fetch(base+'/roster-index?sessionId='+encodeURIComponent(sessionId),{credentials:'same-origin',cache:'no-store'});
+   if(res.status===401)onExpired();
+   if(!res.ok)throw Error('Could not refresh membership before completing review');
+   const data=await res.json() as {members:RosterIdentity[]};
+   const latest=new Map(data.members.map(m=>[m.id,m]));
+   setRoster(data.members);
+   if(approved.some(r=>!membershipAllowed(latest.get(r.memberId),r.membershipReviewed)||latest.get(r.memberId)?.version!==byId.get(r.memberId)?.version)){
+     setAck(false);
+     setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>latest.get(r.memberId)?.version!==byId.get(r.memberId)?.version?{...r,selected:false,membershipReviewed:false}:r)})));
+     throw Error('Membership changed during review. Review the updated member status and selections.');
+   }
  }
  async function addFiles(files:File[]){
    await run(async()=>{
@@ -80,6 +105,7 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
  async function exportSheet(format:'csv'|'xlsx'){
    if(!canSave)return;
    await run(async()=>{
+     await recheckMembership();
      const data:MirrorSheetRow[]=approved.map(r=>{
        const p=sources.find(s=>s.id===r.pageId),m=roster.find(m=>m.id===r.memberId);
        const sourceReference=cleanReference(r.sourceReference??p?.file?.name??p?.source??'');
@@ -120,12 +146,13 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
  }
  function addManual(p:Source){patch(p.id,{rows:[...p.rows,{key:p.id+':manual:'+nextManual.current++,pageId:p.id,name:'Manual entry',memberId:'',rank:'',damageRaw:'',selected:false,warnings:['Verify against source'],matchStatus:'MANUAL'}]});setSourceFilter(String(p.id));setPage(Math.floor(p.rows.length/PAGE_SIZE));}
  function selectClean(){
-   const clean=bulkSelectableRows(rows,existing).filter(r=>sources.some(p=>p.id===r.pageId&&(p.file||cleanReference(p.source).length>=3))).slice(0,MAX_MIRROR_ROWS);
-   const keys=new Set(clean.map(r=>r.key));setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:keys.has(r.key)}))})));setAck(false);setNotice('Selected '+clean.length+' nonconflicting candidates; matching saved rows and identical overlaps were excluded. Every selected row still requires human verification.');
+   const clean=bulkSelectableRows(rows,existing).filter(r=>byId.get(r.memberId)?.membershipEligibility==='eligible'&&!isFormer(byId.get(r.memberId)?.memberStatus)&&sources.some(p=>p.id===r.pageId&&(p.file||cleanReference(p.source).length>=3))).slice(0,MAX_MIRROR_ROWS);
+   const keys=new Set(clean.map(r=>r.key));setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:keys.has(r.key)}))})));setAck(false);setNotice('Selected '+clean.length+' nonconflicting candidates; former members, historical exceptions, matching saved rows and identical overlaps were excluded. Every selected row still requires human verification.');
  }
  async function commit(e:FormEvent){
    e.preventDefault();if(!canSave)return;
    await run(async()=>{
+     await recheckMembership();
      const pages=sources.filter(p=>approved.some(r=>r.pageId===p.id));
      for(let i=0;i<pages.length;i++){
        const p=pages[i];if(!alive.current)return;
@@ -134,7 +161,7 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
      if(!alive.current)return;
      const body={reviewed:true,rows:approved.map(r=>{
        const p=pages.find(s=>s.id===r.pageId)!;const evidence=uploaded.current.get(p.id);
-       return {memberId:r.memberId,rank:r.rank.trim()?Number(r.rank):null,damageRaw:r.damageRaw.trim(),sourceReference:cleanReference(r.sourceReference??evidence?.originalName??p.source),evidenceUploadId:evidence?.id??null,reviewed:true};
+       return {memberId:r.memberId,rank:r.rank.trim()?Number(r.rank):null,damageRaw:r.damageRaw.trim(),sourceReference:cleanReference(r.sourceReference??evidence?.originalName??p.source),evidenceUploadId:evidence?.id??null,reviewed:true,...(r.membershipReviewed?{membershipReviewed:true}:{})};
      })};
      setProgress('Saving reviewed rows atomically…');
      const res=await fetch(base+'/sessions/'+sessionId+'/results/batch',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -170,19 +197,20 @@ export function MirrorOcrReview({sessionId,existing,onExpired,onSaved,onBusyChan
    </div>}
    {!!rows.length&&<form className="mirror-ocr-review" onSubmit={e=>void commit(e)}>
      <h3>Consolidated leaderboard review</h3><p className="roster-note">{rows.length} candidates · {approved.length} selected · {existing.length} already saved · {rows.filter(r=>alreadySaved(r,existing)).length} observations match saved results. Identical matched overlaps can be bulk-selected once; disagreements remain for review. Missing ranks stay unknown.</p>
-     <div className="mirror-actions"><button type="button" disabled={busy} onClick={selectClean}>Select unique new candidates</button><button type="button" disabled={busy} onClick={()=>{setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:false}))})));setAck(false);}}>Clear selection</button><label>Source page <select value={sourceFilter} disabled={busy} onChange={e=>{setSourceFilter(e.target.value);setPage(0);}}><option value="all">All pages</option>{sources.map(p=><option key={p.id} value={p.id}>Page {p.id}</option>)}</select></label></div>
+     <p className="roster-note">{formerCount} candidate observation(s) match former members. They are excluded from bulk selection. Historical encounters may include them only when membership at the encounter permits it or is explicitly confirmed.</p><label className="roster-check"><input type="checkbox" checked={hideFormer} disabled={busy} onChange={e=>{setHideFormer(e.target.checked);setPage(0);}}/>Hide former members</label>
+     <div className="mirror-actions"><button type="button" disabled={busy||!rosterReady} onClick={selectClean}>Select current eligible candidates</button><button type="button" disabled={busy} onClick={()=>{setSources(old=>old.map(p=>({...p,rows:p.rows.map(r=>({...r,selected:false}))})));setAck(false);}}>Clear selection</button><label>Source page <select value={sourceFilter} disabled={busy} onChange={e=>{setSourceFilter(e.target.value);setPage(0);}}><option value="all">All pages</option>{sources.map(p=><option key={p.id} value={p.id}>Page {p.id}</option>)}</select></label></div>
      <div className="mirror-ocr-scroll"><table><thead><tr><th>Include</th><th>Source</th><th>Read name</th><th>Match member</th><th>Rank</th><th>Displayed damage</th><th>Review flags</th></tr></thead><tbody>
        {visible.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE).map(r=><tr key={r.key} className={flags.get(r.key)?.length?'mirror-overlap-row':''}>
-         <td><input type="checkbox" aria-label={'Include '+r.key} disabled={busy} checked={r.selected} onChange={e=>patchRow(r.key,{selected:e.target.checked})}/></td><td><button type="button" onClick={()=>setActiveId(r.pageId)}>Page {r.pageId}</button>{r.sourceReference&&<small>{r.sourceReference}</small>}</td>
+         <td><input type="checkbox" aria-label={'Include '+r.key} disabled={busy||!rosterReady||(!eligible(r)&&!r.selected)} checked={r.selected} onChange={e=>patchRow(r.key,{selected:e.target.checked})}/></td><td><button type="button" onClick={()=>setActiveId(r.pageId)}>Page {r.pageId}</button>{r.sourceReference&&<small>{r.sourceReference}</small>}</td>
          <td>{r.name}<small>{r.matchStatus}</small></td>
-         <td><select aria-label={'Member '+r.key} disabled={busy} value={r.memberId} onChange={e=>patchRow(r.key,{memberId:e.target.value})}><option value="">Select verified member</option>{roster.map(m=><option key={m.id} value={m.id}>{m.characterName}{m.memberStatus==='LEFT'?' (Left)':''}</option>)}</select></td>
+         <td><select aria-label={'Member '+r.key} disabled={busy} value={r.memberId} onChange={e=>patchRow(r.key,{memberId:e.target.value,selected:false,membershipReviewed:false})}><option value="">Select verified member</option>{roster.map(m=><option key={m.id} value={m.id}>{m.characterName} ({membershipLabel(m.memberStatus)})</option>)}</select>{r.memberId&&<><small>{membershipLabel(byId.get(r.memberId)?.memberStatus)} · {byId.get(r.memberId)?.membershipEligibility==='excluded'?'Not eligible for this encounter':byId.get(r.memberId)?.membershipEligibility==='review'?'Historical membership needs confirmation':'Eligible for this encounter'}</small>{byId.get(r.memberId)?.membershipEligibility==='review'&&<label className="roster-check"><input type="checkbox" checked={!!r.membershipReviewed} disabled={busy||!rosterReady} onChange={e=>patchRow(r.key,{membershipReviewed:e.target.checked,selected:false})}/>Confirmed member at encounter from source</label>}{role!=='CLERK'&&byId.get(r.memberId)&&!isFormer(byId.get(r.memberId)?.memberStatus)&&<button type="button" disabled={busy||!rosterReady} onClick={()=>void markLeft(byId.get(r.memberId)!)}>Mark left guild</button>}</>}</td>
          <td><input aria-label={'Rank '+r.key} type="number" min={1} max={500} disabled={busy} value={r.rank} onChange={e=>patchRow(r.key,{rank:e.target.value})}/></td>
          <td><input aria-label={'Damage '+r.key} maxLength={32} disabled={busy} value={r.damageRaw} onChange={e=>patchRow(r.key,{damageRaw:e.target.value})}/></td>
          <td><small>{[...(flags.get(r.key)??[]),...r.warnings].join('; ')||'Review required'}</small></td>
        </tr>)}
      </tbody></table></div>
      <div className="mirror-actions"><button type="button" disabled={busy||current===0} onClick={()=>setPage(current-1)}>Previous</button><span>{visible.length?current*PAGE_SIZE+1:0}–{Math.min((current+1)*PAGE_SIZE,visible.length)} of {visible.length}</span><button type="button" disabled={busy||(current+1)*PAGE_SIZE>=visible.length} onClick={()=>setPage(current+1)}>Next</button></div>
-     {!!issues.length&&<p role="alert" className="phase-error">{issues.length} selected row(s) have unresolved identity, rank, damage or source conflicts. Correct or deselect them.</p>}
+     {!!issues.length&&<p role="alert" className="phase-error">{issues.length} selected row(s) have unresolved membership, identity, rank, damage or source conflicts. Correct or deselect them.</p>}
      {approved.length>MAX_MIRROR_ROWS&&<p className="phase-error">Select at most {MAX_MIRROR_ROWS} rows per save.</p>}
      <label className="mirror-review"><input type="checkbox" checked={ack} disabled={busy} onChange={e=>setAck(e.target.checked)}/>I reviewed all selected rows against their original source screenshots, confirmed this session and resolved overlaps.</label>
      <div className="mirror-actions"><button type="button" disabled={!canSave} onClick={()=>void exportSheet('csv')}>Export reviewed CSV</button><button type="button" disabled={!canSave} onClick={()=>void exportSheet('xlsx')}>Export reviewed XLSX</button></div>
