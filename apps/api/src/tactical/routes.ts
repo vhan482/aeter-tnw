@@ -2,12 +2,12 @@ import express,{type Express,type Request,type Response} from 'express';
 import type pg from 'pg';
 import {rateLimit} from 'express-rate-limit';
 import {z} from 'zod';
-import {actor,invalid,notFound,conflict,noStore,reviewerOnly,wrap,type Guards} from '../ops/common.js';
+import {actor,invalid,notFound,pgErrorCode,noStore,reviewerOnly,wrap,type Guards} from '../ops/common.js';
 import {planInput,planIssues} from '../planner/validation.js';
 import {strategyInput,partyIssues,type StrategyInput} from './validation.js';
 
 const base='/api/management/tactical-strategies';
-const uuid=z.string().uuid(),version=z.number().int().positive().max(2147483647);
+const uuid=z.string().uuid().transform(s=>s.toLowerCase()),version=z.number().int().positive().max(2147483647);
 const page=z.object({offset:z.coerce.number().int().min(0).max(100000).default(0)}).strict();
 const detail=z.object({version:z.coerce.number().int().positive().max(2147483647).optional()}).strict();
 const updateInput=strategyInput.extend({version});
@@ -80,7 +80,7 @@ export function registerTacticalRoutes(app:Express,pool:pg.Pool,guards:Guards){
     VALUES(coalesce($1::uuid,gen_random_uuid()),$2,$3,$4,$5,$6::jsonb,$7)
     RETURNING strategy_id AS id,version,name,context,created_at AS "createdAt",actor_id AS "actorId"`,[id,next,input.name,input.context,sourceId,JSON.stringify(input.boards),userId]);
    await c.query('COMMIT');return {status:id?200:201,body:{strategy:{...r.rows[0],formationId:input.source?.id??null,formationVersion:input.source?.version??null}}};
-  }catch(e){await c.query('ROLLBACK').catch(()=>undefined);throw e;}
+  }catch(e){await c.query('ROLLBACK').catch(()=>undefined);if(pgErrorCode(e,'55P03')||pgErrorCode(e,'23505'))return {status:409,body:{error:'Strategy or formation is being changed; reopen and retry'}};throw e;}
   finally{c.release();}
  }
  app.post(base,guards.csrf,reviewerOnly,limiter,parse,wrap(async(req,res)=>{
