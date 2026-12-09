@@ -9,7 +9,7 @@ import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { hashPassword } from './auth/password.js';
 import { members,memberAliases,officerAccounts,officerSessions,officerAudit,
-  leagueMatches,leaguePlayerTabResults,leaguePlayerTabHistory,leagueWorkbookImports,leagueWhaleTags } from './db/schema.js';
+  leagueMatches,leaguePlayerTabResults,leaguePlayerTabHistory,leagueWorkbookImports,leagueWhaleTags,opponentEncounterLinks,opponentGuilds } from './db/schema.js';
 import { mergeLeagueRows, type LeagueTabRow } from './league/metrics.js';
 
 const url=process.env.AUTH_TEST_DATABASE_URL;
@@ -26,6 +26,8 @@ test('League: authenticated Main/Sub capture, identity merge, audited correction
     await db.delete(leaguePlayerTabHistory);
     await db.delete(leaguePlayerTabResults);
     await db.delete(leagueWhaleTags);
+    await db.delete(opponentEncounterLinks);
+    await db.delete(opponentGuilds);
     await db.delete(leagueWorkbookImports);
     await db.delete(leagueMatches);
     await db.delete(memberAliases);
