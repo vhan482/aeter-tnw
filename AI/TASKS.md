@@ -318,3 +318,9 @@ Owner approved INT-02B direction. Sequence: finish MW-UX-01/ORG-01C publication 
 - Implemented local vector drawing, selection/move, labels, tactical markers, bounded per-board undo/redo, clear confirmation and navigation warning. Tests cover geometry, sampling limits, history separation and label handling. CI/browser acceptance pending.
 - UAT: load exact supplied maps after rights review; draw each tool at multiple zoom levels, select/move/delete, cancel pointer gesture, undo/redo/clear, change field and confirm isolated history, grid toggle, touch and keyboard controls, discard warning, clerk exploration-only. No saved strategies, token deployment or image export yet.
 - Next ORG-02.3: linked party tokens, preserve saved roster assignments and field constraints; persistence remains ORG-02.4.
+
+## ORG-02.3 checkpoint
+
+- Implemented saved formation selector, source version display/reload, field-specific party pool, local placement by drag/click/center, token selection and member inspection, overlap advisory and unified undo/redo. Unit fixtures cover cross-field/reserve rejection, reposition deduplication, immutable source, version-change history cleanup and overlap behavior. CI/browser acceptance pending.
+- UAT: create/save disposable roster with Main/Sub/Reserve parties, load it, verify party/leader/member details and empty parties, place/reposition/delete/undo, switch fields and check history, test invalid drag, touch and keyboard center/nudge, reload unchanged version, edit formation elsewhere then explicitly reload and confirm token-history reset preserves drawings, clerk view, navigation warning. Existing roster data must remain unchanged.
+- Next ORG-02.4: validated server persistence and audited versioned strategies tied to exact formation version; enforce permissions and source consistency on server; determine historical revision/reconciliation rules before allowing old-version deployment saves.
