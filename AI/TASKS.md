@@ -297,3 +297,9 @@ Owner approved INT-02B direction. Sequence: finish MW-UX-01/ORG-01C publication 
 - Added shared bounded scan, dry-run digest/explicit transactional backfill, automatic reviewed workbook linkage, review-required save notice and regression fixtures. CI and review pending.
 - Production: do not execute apply until migration 0016, rollback backup, upgraded writer and reviewed live preview are verified; source conflicts or truncation block apply. No production evidence yet.
 - INT-02B.3 next: paginated registry/encounter/profile views and durable unlinked-source review visibility; retain original dossier compatibility. Alias/server resolution remains separate and explicit.
+
+## INT-02B.3 — Registry UI checkpoint
+
+- Implemented registry directory, linked guild profile, paginated encounter history and searchable observed names with coverage warning, unlinked list and legacy dossier. Added isolated PostgreSQL tests for >20 encounters, >200 observed names, exact guild separation, unknown result, pagination, inconsistent/unlinked exclusions, authorization and input validation. CI and live UAT pending.
+- Acceptance: check registry empty/error/loading states, unlinked/backfill warnings, legacy compatibility, coverage after backfill, full-history paging/search, same-name separation, first/last observation dates, latest classes/fields, W/L/D perspective, responsive layout/keyboard, clerk read-only and unauthenticated rejection. Evaluate production query latency and timeout handling on actual source volume.
+- INT-02B.4: reconcile pinned release and production baseline; backup, 0016 migration, updated API/frontend release, reviewed read-only preview and separately approved apply only if eligible, origin/API health, authorized browser UAT. Actual production data and CI not yet verified. Manual identity resolution remains deferred; do not merge variants automatically.
