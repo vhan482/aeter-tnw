@@ -312,3 +312,9 @@ Owner approved INT-02B direction. Sequence: finish MW-UX-01/ORG-01C publication 
 - ORG-02.4: persistent versioned board strategies, RBAC, validation and audited updates.
 - ORG-02.5: reviewed briefing/export and consolidated acceptance. No realtime collaboration initially.
 - Confirm asset usage rights before shared backgrounds or exports; confirm tactical annotations before named objective/side presets. Remaining INT-02B and PR56–57 browser acceptance items still open.
+
+## ORG-02.2 checkpoint
+
+- Implemented local vector drawing, selection/move, labels, tactical markers, bounded per-board undo/redo, clear confirmation and navigation warning. Tests cover geometry, sampling limits, history separation and label handling. CI/browser acceptance pending.
+- UAT: load exact supplied maps after rights review; draw each tool at multiple zoom levels, select/move/delete, cancel pointer gesture, undo/redo/clear, change field and confirm isolated history, grid toggle, touch and keyboard controls, discard warning, clerk exploration-only. No saved strategies, token deployment or image export yet.
+- Next ORG-02.3: linked party tokens, preserve saved roster assignments and field constraints; persistence remains ORG-02.4.
