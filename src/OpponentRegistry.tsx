@@ -35,13 +35,19 @@ function Paging({offset,more,busy,change,label}:{offset:number;more:boolean;busy
 function Status({loading,error}:{loading:boolean;error:string}){
  return <>{loading&&<p role="status">Loading intelligence…</p>}{error&&<p className="phase-error" role="alert">{error}. Use Refresh to retry.</p>}</>;
 }
+function useDebouncedSearch(value:string){
+ const [settled,setSettled]=useState(value);
+ useEffect(()=>{const timer=window.setTimeout(()=>setSettled(value),300);return()=>window.clearTimeout(timer);},[value]);
+ return settled;
+}
 const query=(offset:number,search='')=>'offset='+offset+'&search='+encodeURIComponent(search);
 export function OpponentRegistry({onExpired}:{onExpired:()=>void}){
  const [revision,setRevision]=useState(0),[view,setView]=useState<'registry'|'review'|'legacy'>('registry');
  const [search,setSearch]=useState(''),[offset,setOffset]=useState(0),[selected,setSelected]=useState('');
  const [reviewSearch,setReviewSearch]=useState(''),[reviewOffset,setReviewOffset]=useState(0);
- const directory=useRegistry<Directory>('?'+query(offset,search),revision,onExpired);
- const unlinked=useRegistry<Page<Unlinked>>(view==='review'?'/unlinked?'+query(reviewOffset,reviewSearch):null,revision,onExpired);
+ const settledSearch=useDebouncedSearch(search),settledReview=useDebouncedSearch(reviewSearch);
+ const directory=useRegistry<Directory>('?'+query(offset,settledSearch),revision,onExpired);
+ const unlinked=useRegistry<Page<Unlinked>>(view==='review'?'/unlinked?'+query(reviewOffset,settledReview):null,revision,onExpired);
  const chosen=directory.data?.items.find(g=>g.id===selected)??directory.data?.items[0];
  const coverage=directory.data?.coverage;
  return <section className="roster-card opponent-dossier opponent-registry" aria-label="Opponent guild registry">
@@ -68,7 +74,8 @@ function GuildProfile({guildId,revision,onExpired}:{guildId:string;revision:numb
  const [tab,setTab]=useState<'encounters'|'players'>('encounters'),[historyOffset,setHistoryOffset]=useState(0),[playerOffset,setPlayerOffset]=useState(0),[search,setSearch]=useState('');
  const profile=useRegistry<Profile>('/'+guildId,revision,onExpired);
  const encounters=useRegistry<Page<Encounter>>(tab==='encounters'?'/'+guildId+'/encounters?offset='+historyOffset:null,revision,onExpired);
- const players=useRegistry<Page<Player>>(tab==='players'?'/'+guildId+'/players?'+query(playerOffset,search):null,revision,onExpired);
+ const settledSearch=useDebouncedSearch(search);
+ const players=useRegistry<Page<Player>>(tab==='players'?'/'+guildId+'/players?'+query(playerOffset,settledSearch):null,revision,onExpired);
  const p=profile.data,max=Math.max(1,...(p?.latestComposition.map(c=>c.main+c.sub)??[]));
  return <section className="opponent-registry-profile" aria-label="Selected guild history">
  <Status loading={profile.loading} error={profile.error}/>
