@@ -113,6 +113,13 @@
       "when": 1796742000000,
       "tag": "0015_strategic_roster",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796808720000,
+      "tag": "0016_opponent_registry",
+      "breakpoints": true
     }
   ]
 }
