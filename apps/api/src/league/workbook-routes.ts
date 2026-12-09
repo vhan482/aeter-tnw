@@ -14,6 +14,7 @@ import {actor,invalid,notFound,wrap,handleConstraint,type Guards} from '../ops/c
 import {parseWorkbook,resolveAnomalies,MAX_ANOMALIES,MAX_WORKBOOK_BYTES} from './workbook.js';
 
 import {opponentDossier} from './opponent-dossier.js';
+import {classifyReviewedWorkbook,linkOpponentWorkbook,lockOpponentRegistry} from './opponent-registry-write.js';
 import {memberMatchEntries} from './member-performance.js';
 const base='/api/management/league';
 const uuid=z.string().uuid();
@@ -179,6 +180,7 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
       const originalName=basename(file.originalname.replaceAll('\\\\','/')).replace(/[\x00-\x1f\x7f]/g,'').replace(/\.(csv|xlsx)$/i,'').slice(0,155)+(isCsvName(file.originalname)?'.csv':'.xlsx');
       try{
         const result=await db.transaction(async tx=>{
+          await lockOpponentRegistry(tx);
           const match=existing??(context.mode==='new'?(await tx.insert(leagueMatches).values({
             opponentGuild:context.opponentGuild.normalize('NFC'),occurredAt:new Date(context.occurredAt),
             stage:context.stage,result:context.result,createdBy:actor(res).id
@@ -186,7 +188,9 @@ export function registerWorkbookRoutes(app:Express,pool:pg.Pool,guards:Guards){
           if(!match)throw new Error('Missing confirmed match');
           const [record]=await tx.insert(imports).values({matchId:match.id,originalName,sha256,bytes:file.size,
             workbook:file.buffer,rows,rowCount:rows.length,notes:context.notes,uploadedBy:actor(res).id}).returning(meta);
-          return {workbook:record,match};
+          const candidate=classifyReviewedWorkbook(match.opponentGuild,rows);
+          const status=candidate.kind==='candidate'?await linkOpponentWorkbook(tx,record.id,candidate.label):'REVIEW_REQUIRED';
+          return {workbook:record,match,opponentIntelligence:{status}};
         });
         res.status(201).json(result);
       }catch(error){if(!handleConstraint(error,res))throw error;}
