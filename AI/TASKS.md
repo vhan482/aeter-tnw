@@ -303,3 +303,12 @@ Owner approved INT-02B direction. Sequence: finish MW-UX-01/ORG-01C publication 
 - Implemented registry directory, linked guild profile, paginated encounter history and searchable observed names with coverage warning, unlinked list and legacy dossier. Added isolated PostgreSQL tests for >20 encounters, >200 observed names, exact guild separation, unknown result, pagination, inconsistent/unlinked exclusions, authorization and input validation. CI and live UAT pending.
 - Acceptance: check registry empty/error/loading states, unlinked/backfill warnings, legacy compatibility, coverage after backfill, full-history paging/search, same-name separation, first/last observation dates, latest classes/fields, W/L/D perspective, responsive layout/keyboard, clerk read-only and unauthenticated rejection. Evaluate production query latency and timeout handling on actual source volume.
 - INT-02B.4: reconcile pinned release and production baseline; backup, 0016 migration, updated API/frontend release, reviewed read-only preview and separately approved apply only if eligible, origin/API health, authorized browser UAT. Actual production data and CI not yet verified. Manual identity resolution remains deferred; do not merge variants automatically.
+
+## ORG-02 Tactical Whiteboard — approved batch sequence
+
+- ORG-02.1: Main/Sub foundation, optional planning grid, normalized coordinates, bounded zoom/pan, local verified map preview and neutral fallback. CI and browser UAT pending.
+- ORG-02.2: vector drawing, lines/arrows/zones/text/markers, selection/delete, undo/redo and clear confirmation.
+- ORG-02.3: party tokens referencing existing formations/parties, no membership duplication.
+- ORG-02.4: persistent versioned board strategies, RBAC, validation and audited updates.
+- ORG-02.5: reviewed briefing/export and consolidated acceptance. No realtime collaboration initially.
+- Confirm asset usage rights before shared backgrounds or exports; confirm tactical annotations before named objective/side presets. Remaining INT-02B and PR56–57 browser acceptance items still open.

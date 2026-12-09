@@ -4,6 +4,7 @@ import './workspace-buttons.css';
 import './officer-first.css';
 import {ClassBadge,classAccent} from './ClassBadge';
 import {StrategicRoster} from './StrategicRoster';
+import {TacticalBoard} from './TacticalBoard';
 import { MirrorWorldView } from './MirrorWorldWorkspace';
 import {RegistrySnapshotSync,type RegistrySyncPlan} from './RegistrySnapshotSync';
 import {RegistryClassComposition} from './RegistryClassComposition';
@@ -83,7 +84,7 @@ function Field({title,value,onChange}:{title:string;value:string|null;onChange:(
 export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onChangePassword,onExpired}:{
   officer:Officer;onSignOut:()=>void;onManageOfficers:()=>void;onChangePassword:()=>void;onExpired:()=>void
 }){
-  const [section,setSection]=useState<'members'|'growth'|'mirror'|'league'|'planner'>('members');
+  const [section,setSection]=useState<'members'|'growth'|'mirror'|'league'|'planner'|'tactical'>('members');
   const plannerDirty=useRef(false);
   function navigate(next:typeof section){if(section==='planner'&&next!=='planner'&&plannerDirty.current&&!window.confirm('Discard unsaved formation changes?'))return;setSection(next);}
   const [members,setMembers]=useState<Member[]>([]);
@@ -238,6 +239,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
       <button type="button" aria-current={section==='league'?'page':undefined} className={section==='league'?'roster-nav-active':'roster-nav-muted'}
         onClick={()=>navigate('league')}>⚑ <span>Guild League</span></button>
       <button type="button" aria-current={section==='planner'?'page':undefined} className={section==='planner'?'roster-nav-active':'roster-nav-muted'} onClick={()=>navigate('planner')}>◇ <span>Strategic Command</span></button>
+      <button type="button" aria-current={section==='tactical'?'page':undefined} className={section==='tactical'?'roster-nav-active':'roster-nav-muted'} onClick={()=>navigate('tactical')}>▧ <span>Tactical Whiteboard</span></button>
       <div className="roster-nav-muted roster-upcoming">◈ <span>Guild Siege — upcoming</span></div>
       </nav>
       <div className="roster-side-foot">
@@ -355,6 +357,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
       </div>}
       </>:section==='growth'?<MemberGrowthView onExpired={onExpired}/>:
       section==='mirror'?<MirrorWorldView officer={officer} onExpired={onExpired}/>:
+ section==='tactical'?<TacticalBoard/>:
  section==='planner'?<StrategicRoster officer={officer} onExpired={onExpired} onDirtyChange={v=>{plannerDirty.current=v;}}/>:<GuildLeagueView onExpired={onExpired}/>}
     </main>
   </div>;
