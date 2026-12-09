@@ -433,3 +433,21 @@ export const rosterPlanHistory=pgTable('roster_plan_history',{
  snapshot:jsonb('snapshot').$type<Record<string,unknown>>().notNull(),
  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
 },t=>[uniqueIndex('roster_plan_history_version_uidx').on(t.planId,t.version)]);
+
+// INT-02B.1: exact source labels in the unknown-server League namespace are
+// provisional identities, not verified global guild identities. No fuzzy merge.
+export const opponentGuilds=pgTable('opponent_guilds',{
+  id:uuid('id').primaryKey().defaultRandom(),
+  sourceLabel:varchar('source_label',{length:128}).notNull(),
+  serverName:varchar('server_name',{length:128}),
+  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
+},table=>[uniqueIndex('opponent_guilds_source_label_uidx').on(table.sourceLabel)]);
+
+// Immutable provenance link; combat metrics remain in the original workbook.
+export const opponentEncounterLinks=pgTable('opponent_encounter_links',{
+  workbookId:uuid('workbook_id').primaryKey(),
+  guildId:uuid('guild_id').notNull().references(()=>opponentGuilds.id,{onDelete:'restrict'}),
+  observedLabel:varchar('observed_label',{length:128}).notNull(),
+  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
+},table=>[index('opponent_encounter_links_guild_idx').on(table.guildId),
+  foreignKey({name:'opponent_links_workbook_fk',columns:[table.workbookId],foreignColumns:[leagueWorkbookImports.id]}).onDelete('restrict')]);
