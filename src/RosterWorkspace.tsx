@@ -87,7 +87,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
   const [section,setSection]=useState<'members'|'growth'|'mirror'|'league'|'planner'|'tactical'>('members');
   const plannerDirty=useRef(false);
   const tacticalDirty=useRef(false);
-  function navigate(next:typeof section){if(section==='planner'&&next!=='planner'&&plannerDirty.current&&!window.confirm('Discard unsaved formation changes?'))return;if(section==='tactical'&&next!=='tactical'&&tacticalDirty.current&&!window.confirm('Discard unsaved tactical annotations on both battlefields?'))return;setSection(next);}
+  function navigate(next:typeof section){if(section==='planner'&&next!=='planner'&&plannerDirty.current&&!window.confirm('Discard unsaved formation changes?'))return;if(section==='tactical'&&next!=='tactical'&&tacticalDirty.current&&!window.confirm('Discard unsaved tactical annotations and party placements on both battlefields?'))return;setSection(next);}
   const [members,setMembers]=useState<Member[]>([]);
   const [total,setTotal]=useState(0);
   const [selectedId,setSelectedId]=useState<string|null>(null);
@@ -358,7 +358,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
       </div>}
       </>:section==='growth'?<MemberGrowthView onExpired={onExpired}/>:
       section==='mirror'?<MirrorWorldView officer={officer} onExpired={onExpired}/>:
- section==='tactical'?<TacticalBoard canEdit={officer.role!=='CLERK'} onDirtyChange={v=>{tacticalDirty.current=v;}}/>:
+ section==='tactical'?<TacticalBoard members={members} onExpired={onExpired} canEdit={officer.role!=='CLERK'} onDirtyChange={v=>{tacticalDirty.current=v;}}/>:
  section==='planner'?<StrategicRoster officer={officer} onExpired={onExpired} onDirtyChange={v=>{plannerDirty.current=v;}}/>:<GuildLeagueView onExpired={onExpired}/>}
     </main>
   </div>;
