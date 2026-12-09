@@ -4,12 +4,13 @@ export type Ink=typeof COLORS[number];
 export const WIDTHS=[.003,.006,.012] as const;
 export type InkWidth=typeof WIDTHS[number];
 export type ShapeKind='line'|'arrow'|'rectangle'|'ellipse';
-export type DrawingTool='pan'|'select'|'pen'|ShapeKind|'text'|'marker';
+export type DrawingTool='pan'|'select'|'pen'|ShapeKind|'text'|'marker'|'party';
 type Base={id:string;color:Ink;width:InkWidth};
 export type Annotation=Base&(
  {kind:'pen';points:Point[]}|
  {kind:ShapeKind;start:Point;end:Point}|
- {kind:'text'|'marker';at:Point;text:string}
+ {kind:'text'|'marker';at:Point;text:string}|
+ {kind:'party';partyId:string;at:Point}
 );
 export type History={past:Annotation[][];present:Annotation[];future:Annotation[][]};
 export const MAX_ANNOTATIONS=150,MAX_POINTS=512,MAX_HISTORY=40,MAX_LABEL=80;
@@ -34,7 +35,7 @@ export function addPoint(points:Point[],p:Point):Point[]{
 }
 export function annotationPoints(a:Annotation):Point[]{
  if(a.kind==='pen')return a.points;
- if(a.kind==='text'||a.kind==='marker')return [a.at];
+ if('at' in a)return [a.at];
  if('start' in a)return [a.start,a.end];
  return [];
 }
@@ -51,6 +52,7 @@ export function translate(a:Annotation,dx:number,dy:number):Annotation{
  return {...a,start:move(a.start),end:move(a.end)};
 }
 export function useful(a:Annotation):boolean{
+ if(a.kind==='party')return !!a.partyId;
  if(a.kind==='text'||a.kind==='marker')return !!a.text.trim();
  if(a.kind==='pen')return a.points.length>1;
  if('start' in a){
