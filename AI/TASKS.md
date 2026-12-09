@@ -284,3 +284,10 @@ Owner approved INT-02B direction. Sequence: finish MW-UX-01/ORG-01C publication 
 - [ ] INT-02B implementation after design review and release acceptance: durable guild identity and reviewed encounter linkage; dry-run reconciliation of existing workbooks, idempotent transactional backfill, reviewed-save enrichment without duplicate metrics, paginated registry and dated observed-name/class/field history.
 - [ ] INT-02B acceptance: historical matches preserved, repeated imports/backfills do not duplicate links, ambiguous names/aliases are not merged automatically, unknown values and source labels preserved, archived/replaced source handling explicit, Aeternum and opponents remain separate, existing dossier/League queries unchanged in semantics, authorization/CSRF and regression tests pass; verify live browser and migration rollback plan.
 - [ ] Later scoped design: manually reviewed dated GR, leadership, equipment/build/rune and tactical observations with authorized sources. No inferred current roster, cross-guild identity or automatic tactical recommendations.
+
+## INT-02B delivery batches
+
+- INT-02B.1: additive 0016 registry/link schema, read-only reconciliation preview, pure classification and PostgreSQL constraint tests added on feature branch. Await PR CI and review; production migration and actual preview not run.
+- INT-02B.2: review preview output and explicit conflict policy; implement idempotent reviewed backfill and automatic workbook-save enrichment in transaction; preserve source labels, unknown server and auditability. Resolve alias/cross-server conflicts explicitly before writes; no automated merge.
+- INT-02B.3: bounded paginated registry/dossier reads, historical player/class/field observation views, UI and existing route compatibility; no inferred current roster.
+- INT-02B.4: reconciliation review and release acceptance (backup, migration, permissions, rollback, complete history and browser verification). Manual GR/build/leadership/tactical observation policies remain later work.
