@@ -16,6 +16,6 @@ CREATE UNIQUE INDEX "opponent_guilds_source_label_uidx" ON "opponent_guilds" USI
 --> statement-breakpoint
 CREATE INDEX "opponent_encounter_links_guild_idx" ON "opponent_encounter_links" USING btree ("guild_id");
 --> statement-breakpoint
-ALTER TABLE "opponent_encounter_links" ADD CONSTRAINT "opponent_encounter_links_workbook_id_league_workbook_imports_id_fk" FOREIGN KEY ("workbook_id") REFERENCES "public"."league_workbook_imports"("id") ON DELETE restrict ON UPDATE no action;
+ALTER TABLE "opponent_encounter_links" ADD CONSTRAINT "opponent_links_workbook_fk" FOREIGN KEY ("workbook_id") REFERENCES "public"."league_workbook_imports"("id") ON DELETE restrict ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "opponent_encounter_links" ADD CONSTRAINT "opponent_encounter_links_guild_id_opponent_guilds_id_fk" FOREIGN KEY ("guild_id") REFERENCES "public"."opponent_guilds"("id") ON DELETE restrict ON UPDATE no action;
