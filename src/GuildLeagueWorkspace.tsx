@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import './guild-league.css';
-import {OpponentDossier} from './OpponentDossier';
+import {OpponentRegistry} from './OpponentRegistry';
 import {LeagueExportPreview} from './LeagueExportPreview';
 
 type Match={id:string;opponentGuild:string;occurredAt:string;stage:string|null;result:string|null};
@@ -27,9 +27,9 @@ export function GuildLeagueView({onExpired}:{onExpired:()=>void}){
       <p>Review recent battles, recognize standout players and compare guild performance.</p>
     </header>
     {error&&<div className="roster-card"><p className="phase-error" role="alert">{error}</p><button type="button" onClick={()=>setRefreshKey(v=>v+1)}>Retry match list</button></div>}
-    <div className="member-performance-tabs" role="group" aria-label="Guild League sections"><button type="button" aria-pressed={view==='matches'} onClick={()=>setView('matches')}>Battle results</button><button type="button" aria-pressed={view==='opponents'} onClick={()=>setView('opponents')}>Opponent Dossier</button></div>
+    <div className="member-performance-tabs" role="group" aria-label="Guild League sections"><button type="button" aria-pressed={view==='matches'} onClick={()=>setView('matches')}>Battle results</button><button type="button" aria-pressed={view==='opponents'} onClick={()=>setView('opponents')}>Opponent Intelligence</button></div>
     <div hidden={view!=='matches'}><LeagueExportPreview matches={matches} onExpired={onExpired}
       onMatchCreated={match=>setMatches(old=>[match,...old.filter(m=>m.id!==match.id)])}/></div>
-    {view==='opponents'&&<div className="league-export-preview"><OpponentDossier onExpired={onExpired}/></div>}
+    {view==='opponents'&&<div className="league-export-preview"><OpponentRegistry onExpired={onExpired}/></div>}
   </div>;
 }
