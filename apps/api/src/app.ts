@@ -16,6 +16,7 @@ export function createApp(pool: pg.Pool, config: ApiConfig) {
     // The authenticated Mirror batch route applies its own bounded parser.
     if(req.method==='POST'&&/^\/api\/management\/mirror-world\/sessions\/[^/]+\/results\/batch\/?$/i.test(req.path)){next();return;}
     if((req.method==='POST'||req.method==='PUT')&&/^\/api\/management\/roster-plans(?:\/[^/]+)?\/?$/i.test(req.path)){next();return;}
+    if((req.method==='POST'||req.method==='PUT')&&/^\/api\/management\/tactical-strategies(?:\/[^/]+)?\/?$/i.test(req.path)){next();return;}
     standardJson(req,res,next);
   });
 
