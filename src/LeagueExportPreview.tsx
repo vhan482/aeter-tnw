@@ -102,9 +102,9 @@ export function LeagueExportPreview({matches,onExpired,onMatchCreated}:{matches:
         stage:matchStage||null,result:matchResult||null,notes
       };
       const form=new FormData();form.append('workbook',source);form.append('reviewed','true');form.append('context',JSON.stringify({...context,decisions:Object.fromEntries(workbookAnomalies(rows).map(({key,anomaly})=>[key,anomaly.action]))}));
-      const {workbook,match}=await request<{workbook:Saved;match:Match}>('/workbooks',{method:'POST',body:form});
+      const {workbook,match,opponentIntelligence}=await request<{workbook:Saved;match:Match;opponentIntelligence?:{status:'LINKED'|'ALREADY_LINKED'|'REVIEW_REQUIRED'}}>('/workbooks',{method:'POST',body:form});
       onMatchCreated(match);setNotes('');setMatchId('');setMatchDate('');setMatchStage('');setMatchResult('');
-      setHistoryVersion(v=>v+1);setOffset(0);setImportOpen(false);setNotice('Match saved. Highlights and battle analysis are ready to review.');await openSaved(workbook.id);
+      setHistoryVersion(v=>v+1);setOffset(0);setImportOpen(false);setNotice(opponentIntelligence?.status==='REVIEW_REQUIRED'?'Match saved. Opponent guild identity needs review; no registry link was created.':'Match saved. Highlights and battle analysis are ready to review.');await openSaved(workbook.id);
     }catch(e){setError(e instanceof Error?e.message:'Unable to save workbook');}finally{setSaving(false);}
   }
 
