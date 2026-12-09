@@ -4064,8 +4064,8 @@
         }
       },
       "foreignKeys": {
-        "opponent_encounter_links_workbook_id_league_workbook_imports_id_fk": {
-          "name": "opponent_encounter_links_workbook_id_league_workbook_imports_id_fk",
+        "opponent_links_workbook_fk": {
+          "name": "opponent_links_workbook_fk",
           "tableFrom": "opponent_encounter_links",
           "tableTo": "league_workbook_imports",
           "columnsFrom": [
