@@ -67,7 +67,7 @@ export function TacticalBoard(){
     <button type="button" onClick={()=>{update(field,{view:fullViewport()});setCursor(null);}}>Reset view</button>
    </div>
    <div className="tactical-layout"><div className="tactical-map-wrap">
-    <svg key={field} className={'tactical-map '+(dragging?'is-panning':'')} viewBox={v.x+' '+v.y+' '+v.size+' '+v.size} tabIndex={0} aria-label={map.label+' interactive map. Arrow keys pan, plus and minus zoom, Home resets.'} role="group" onKeyDown={keyboard} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onPointerLeave={()=>setCursor(null)}>
+    <svg key={field} className={'tactical-map '+(v.size<1?'is-zoomed ':'')+(dragging?'is-panning':'')} viewBox={v.x+' '+v.y+' '+v.size+' '+v.size} tabIndex={0} aria-label={map.label+' interactive map. Arrow keys pan, plus and minus zoom, Home resets.'} role="group" onKeyDown={keyboard} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onPointerLeave={()=>setCursor(null)}>
      <defs><pattern id={patternId} width={1/GRID_SIZE} height={1/GRID_SIZE} patternUnits="userSpaceOnUse"><path d={`M ${1/GRID_SIZE} 0 H 0 V ${1/GRID_SIZE}`} fill="none" stroke="#e2e8f0" strokeOpacity=".75" strokeWidth=".0013"/></pattern></defs>
      <rect width={1} height={1} fill="#162333"/>
      {board.image&&<image href={board.image} x={0} y={0} width={1} height={1} preserveAspectRatio="xMidYMid meet" pointerEvents="none"/>}
