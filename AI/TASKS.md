@@ -275,3 +275,12 @@ MW-UX-01 implemented in frontend branch; regression tests cover status classific
 ## ORG-01C — Compact raid board
 
 ORG-01C: compact raid board implemented in branch; verify saved plan preservation, 12 empty parties in new Main formation, explicit gap filling, custom groups, selected metric, drag/keyboard selection, clerk read-only access, leader/status warnings, known-GR coverage, responsive grid and collapsed/expanded statistics. Sub and Reserves unchanged in structure; no new composition policy. CI and browser acceptance pending.
+
+## December 9 — updated strategic intelligence sequence
+
+Owner approved INT-02B direction. Sequence: finish MW-UX-01/ORG-01C publication and UAT; then INT-02B persistent opponent guild registry; ORG-02 maps; INT-03 individual contribution histories; INT-04 historical patterns; ORG-03/INT-05 matchup preparation; INT-06 explainable strategy assistance; ORG-04/INT-07 strategy management; ORG-05 reviewed publishing; CMD-01 command center. Earlier ORG-02-next entries are superseded only as sequencing, not feature requirements.
+
+- [ ] INT-02B design: inspect current workbook schema, import/replacement/archive lifecycle and opponent endpoints; propose additive normalized data model, explicit collision and unknown-server handling, permissions, provenance, retention, rollback and migration/backfill plan.
+- [ ] INT-02B implementation after design review and release acceptance: durable guild identity and reviewed encounter linkage; dry-run reconciliation of existing workbooks, idempotent transactional backfill, reviewed-save enrichment without duplicate metrics, paginated registry and dated observed-name/class/field history.
+- [ ] INT-02B acceptance: historical matches preserved, repeated imports/backfills do not duplicate links, ambiguous names/aliases are not merged automatically, unknown values and source labels preserved, archived/replaced source handling explicit, Aeternum and opponents remain separate, existing dossier/League queries unchanged in semantics, authorization/CSRF and regression tests pass; verify live browser and migration rollback plan.
+- [ ] Later scoped design: manually reviewed dated GR, leadership, equipment/build/rune and tactical observations with authorized sources. No inferred current roster, cross-guild identity or automatic tactical recommendations.

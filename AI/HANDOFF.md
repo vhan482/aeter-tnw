@@ -380,3 +380,9 @@ UX-02 PR55 deployed, origin checks passed. Owner requested exception-focused Mir
 ## ORG-01C — Compact raid board
 
 PR56 merged, held for consolidated deployment at owner request. Planner compact/raid branch builds from 5eca9cca. Added shared compact cards and independent stats disclosure for assigned/unassigned players, global and party expand/collapse, optional selected metric, four-party responsive Main grid, raid summaries, new-draft template and explicit fill action. Existing plans retain their structure and assignment/save semantics; no runtime backend/schema/dependency change. Tests added; CI, browser/UAT and artwork usage rights pending.
+
+## December 9 — INT-02B direction approved; current release unchanged
+
+Owner requested persistent opponent guild data as a strategic intelligence foundation and approved the direction and proposed order. Live GitHub main was verified at a59864b67185503a6e70a44c1caf5a791a98b6b5 (PR57); PR56 and PR57 merged, individual and main CI succeeded. Consolidated diff from deployed frontend checkpoint 402f8b4 contains frontend, documentation and two tests under apps/api/src only. Production still requires VPS preflight, rollback backup, publication approval and authenticated browser acceptance. No later deployment evidenced.
+
+This documentation-only branch records INT-02B after the current release acceptance and before ORG-02. It does not retarget the pinned frontend release, implement a new schema/API or authorize deployment. Keep this branch unmerged until the current release checkpoint is reconciled. INT-02 read-only native-workbook dossier remains unchanged. Next feature design must verify actual schema/import lifecycle and agree on identity, archival/retention and manual scouting policies; preserve source history, separate opponent observations from Aeternum members, and avoid duplicate battle metrics. No real opponent or private guild records are included.
