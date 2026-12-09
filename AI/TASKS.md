@@ -291,3 +291,9 @@ Owner approved INT-02B direction. Sequence: finish MW-UX-01/ORG-01C publication 
 - INT-02B.2: review preview output and explicit conflict policy; implement idempotent reviewed backfill and automatic workbook-save enrichment in transaction; preserve source labels, unknown server and auditability. Resolve alias/cross-server conflicts explicitly before writes; no automated merge.
 - INT-02B.3: bounded paginated registry/dossier reads, historical player/class/field observation views, UI and existing route compatibility; no inferred current roster.
 - INT-02B.4: reconciliation review and release acceptance (backup, migration, permissions, rollback, complete history and browser verification). Manual GR/build/leadership/tactical observation policies remain later work.
+
+## INT-02B.2 — Collection implementation checkpoint
+
+- Added shared bounded scan, dry-run digest/explicit transactional backfill, automatic reviewed workbook linkage, review-required save notice and regression fixtures. CI and review pending.
+- Production: do not execute apply until migration 0016, rollback backup, upgraded writer and reviewed live preview are verified; source conflicts or truncation block apply. No production evidence yet.
+- INT-02B.3 next: paginated registry/encounter/profile views and durable unlinked-source review visibility; retain original dossier compatibility. Alias/server resolution remains separate and explicit.
