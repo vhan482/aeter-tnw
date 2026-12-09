@@ -445,8 +445,9 @@ export const opponentGuilds=pgTable('opponent_guilds',{
 
 // Immutable provenance link; combat metrics remain in the original workbook.
 export const opponentEncounterLinks=pgTable('opponent_encounter_links',{
-  workbookId:uuid('workbook_id').primaryKey().references(()=>leagueWorkbookImports.id,{onDelete:'restrict'}),
+  workbookId:uuid('workbook_id').primaryKey(),
   guildId:uuid('guild_id').notNull().references(()=>opponentGuilds.id,{onDelete:'restrict'}),
   observedLabel:varchar('observed_label',{length:128}).notNull(),
   createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
-},table=>[index('opponent_encounter_links_guild_idx').on(table.guildId)]);
+},table=>[index('opponent_encounter_links_guild_idx').on(table.guildId),
+  foreignKey({name:'opponent_links_workbook_fk',columns:[table.workbookId],foreignColumns:[leagueWorkbookImports.id]}).onDelete('restrict')]);
