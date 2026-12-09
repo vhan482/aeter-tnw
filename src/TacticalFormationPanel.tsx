@@ -7,6 +7,7 @@ type Props={plans:FormationSummary[];truncated:boolean;plan:Formation|null;reque
 export function TacticalFormationPanel(p:Props){
  const parties=fieldParties(p.plan,p.field),placed=tokens(p.items),byId=new Map(placed.map(t=>[t.partyId,t])),people=new Map(p.members.map(m=>[m.id,m]));
  const selected=parties.find(t=>t.id===p.selected)||parties.find(t=>t.id===p.armed),overlap=overlappingParties(p.items);
+ const listed=p.plans.find(t=>t.id===p.plan?.id),changed=!!p.plan&&!!listed&&listed.version!==p.plan.version;
  const stale=parties.flatMap(t=>t.memberIds).filter(id=>{const m=people.get(id);return !m||!['ACTIVE','INACTIVE','ON_LEAVE'].includes(m.memberStatus);}).length;
  return <section className="tactical-formation" aria-label="Formation deployment">
  <h3>Saved formation</h3><label className="tactical-file-label">Select formation<select value={p.requested} disabled={p.busy||p.locked} onChange={e=>p.onRequest(e.target.value)}><option value="">Choose a saved formation</option>{p.plans.map(plan=><option key={plan.id} value={plan.id}>{plan.name} · {plan.eventOn} · v{plan.version}</option>)}{p.plan&&!p.plans.some(plan=>plan.id===p.plan?.id)&&<option value={p.plan.id}>{p.plan.name} · loaded version</option>}</select></label>
@@ -14,7 +15,7 @@ export function TacticalFormationPanel(p:Props){
  {p.busy&&<p role="status">Loading saved formation…</p>}{p.error&&<p className="phase-error" role="alert">{p.error}</p>}{p.truncated&&<p>Showing the latest 100 active formations. Older formations may not be listed.</p>}
  {!p.plan&&<p>Select a saved roster to explore its parties. No formation is changed by this board.</p>}
  {p.plan&&<><p><strong>{p.plan.name}</strong> · {p.plan.eventOn} · version {p.plan.version}</p><p>{placed.length}/{parties.length} parties placed · {parties.reduce((n,t)=>n+t.memberIds.length,0)} assigned members in this field.</p>
- <p>Loaded version is a snapshot. Check / reload before using a changed formation.</p>
+ <p>Loaded version is a snapshot. Check / reload before using a changed formation.</p>{changed&&<p className="phase-error" role="status">A different formation version is listed. Review and reload before relying on this board.</p>}
  {stale>0&&<p className="phase-error" role="status">{stale} assigned members are missing or no longer current in the loaded member directory. Review the roster before relying on this plan.</p>}
  {overlap>0&&<p role="status">{overlap} overlapping token pair(s). Stacking is allowed; check visibility.</p>}
  {!parties.length&&<p>No {p.field==='MAIN'?'Main':'Sub'} parties in this formation.</p>}
