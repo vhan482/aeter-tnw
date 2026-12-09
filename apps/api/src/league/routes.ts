@@ -7,6 +7,7 @@ import { leagueMatches, leaguePlayerTabResults, leaguePlayerTabHistory, members 
 import { actor, conflict, handleConstraint, invalid, noStore, notFound, wrap, type Guards } from '../ops/common.js';
 import { leagueObservation } from './validation.js';
 import { registerWorkbookRoutes } from './workbook-routes.js';
+import {registerOpponentRegistryRoutes} from './opponent-registry-routes.js';
 import { mergeLeagueRows, type LeagueTabRow, type LeagueTab, type LeagueBattlefield } from './metrics.js';
 
 const base='/api/management/league';
@@ -27,6 +28,7 @@ export function registerLeagueRoutes(app:Express,pool:pg.Pool,guards:Guards){
   const db=drizzle(pool);
   app.use(base,noStore,guards.authenticate,guards.ready);
   registerWorkbookRoutes(app,pool,guards);
+  registerOpponentRegistryRoutes(app,pool);
 
   app.get(base+'/matches',wrap(async(_req,res)=>{
     const matches=await db.select().from(leagueMatches)
