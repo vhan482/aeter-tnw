@@ -1,5 +1,5 @@
 import {z} from 'zod';
-const uuid=z.string().uuid();
+const uuid=z.string().uuid().transform(s=>s.toLowerCase());
 const point=z.object({x:z.number().finite().min(0).max(1),y:z.number().finite().min(0).max(1)}).strict();
 const color=z.enum(['#f4d27e','#f87171','#60a5fa','#4ade80','#ffffff']);
 const width=z.union([z.literal(.003),z.literal(.006),z.literal(.012)]);
