@@ -59,6 +59,7 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
     setSelection(null);setArmed('');nativeDrag.current=null;setTool(canEdit?'select':'pan');
    }
    setPlan(next);
+   setPlans(old=>old.map(p=>p.id===next.id?{...p,name:next.name,eventOn:next.eventOn,version:next.version,updatedAt:next.updatedAt}:p));
   }catch(e){if(!request.signal.aborted)setPlanError(e instanceof Error?e.message:'Unable to load formation');}
   finally{if(!request.signal.aborted)setPlanBusy(false);}
  }
@@ -68,7 +69,7 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  }
  function selectToken(id:string){
   const a=annotations.find(a=>a.id===id&&a.kind==='party');if(!a||a.kind!=='party')return;
-  setSelection(id);setArmed(a.partyId);if(canEdit)setTool('select');
+  setSelection(id);setArmed('');if(canEdit)setTool('select');
  }
  function deploy(id:string,at:Point){
   if(!canEdit||locked||!plan)return;
@@ -93,7 +94,7 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  function editHistory(change:(h:History)=>History){if(!canEdit)return;setBoards(old=>({...old,[field]:{...old[field],history:change(old[field].history)}}));}
  function add(a:Annotation){if(!useful(a))return;editHistory(h=>commit(h,[...h.present,a]));}
  function remove(){if(!selected||locked)return;editHistory(h=>commit(h,h.present.filter(a=>a.id!==selected.id)));setSelection(null);}
- function historyStep(direction:'undo'|'redo'){if(locked)return;editHistory(direction==='undo'?undo:redo);setSelection(null);}
+ function historyStep(direction:'undo'|'redo'){if(locked)return;editHistory(direction==='undo'?undo:redo);setSelection(null);setArmed('');if(tool==='party')setTool('select');}
  function clear(){if(locked||!annotations.length||!window.confirm('Clear all annotations and party placements on '+map.label+'? You can undo this action.'))return;editHistory(h=>commit(h,[]));setSelection(null);}
  function nudge(dx:number,dy:number){if(!selected||locked)return;editHistory(h=>commit(h,h.present.map(a=>a.id===selected.id?translate(a,dx,dy):a)));}
  function cancelGesture(){gesture.current=null;drag.current=null;setPreview(null);setDragging(false);}
