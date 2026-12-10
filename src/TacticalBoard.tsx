@@ -10,11 +10,20 @@ import {blankStrategy,strategyKey,draftFromSaved,saveDraft,pointCount,type Strat
 import {fieldParties,placeParty,hasTokenHistory,withoutPartyHistory,sameFormation,type Formation,type FormationSummary,type TacticalMember} from './lib/tactical-parties';
 import {COLORS,WIDTHS,MAX_ANNOTATIONS,MAX_LABEL,emptyHistory,commit,undo,redo,addPoint,translate,useful,labelText,annotationName,type Annotation,type DrawingTool,type History,type Ink,type InkWidth} from './lib/tactical-drawing';
 
-type BoardState={view:Viewport;grid:boolean;image:string|null;history:History};
-const blank=():BoardState=>({view:fullViewport(),grid:true,image:null,history:emptyHistory()});
+type BoardState={view:Viewport;grid:boolean;image:string|null;mapMode:'default'|'local'|'neutral';history:History};
+const blank=():BoardState=>({view:fullViewport(),grid:true,image:null,mapMode:'default',history:emptyHistory()});
 type Drag={id:number;x:number;y:number;view:Viewport;width:number;height:number};
 type DrawingGesture={id:number;field:Battlefield;origin:Point;view:Viewport;annotation:Annotation;moving:boolean};
 const tools:ReadonlyArray<{id:DrawingTool;name:string}>=[{id:'select',name:'Select'},{id:'pan',name:'Pan'},{id:'pen',name:'Pen'},{id:'line',name:'Line'},{id:'arrow',name:'Arrow'},{id:'rectangle',name:'Rectangle'},{id:'ellipse',name:'Circle / zone'},{id:'text',name:'Text'},{id:'marker',name:'Marker'}];
+async function verifyImage(field:Battlefield,bytes:ArrayBuffer){
+ const expected=MAPS[field];
+ if(bytes.byteLength!==expected.bytes)throw Error('Map '+expected.id+' has an unexpected file size.');
+ if(!globalThis.crypto?.subtle)throw Error('Map verification requires HTTPS or localhost.');
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ if(digest!==expected.sha256)throw Error('File does not match map '+expected.id+'.');
+ let binary='';for(const byte of new Uint8Array(bytes))binary+=String.fromCharCode(byte);
+ return 'data:image/webp;base64,'+btoa(binary);
+}
 export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit:boolean;onDirtyChange?:(dirty:boolean)=>void;onExpired:()=>void;members:ReadonlyArray<TacticalMember>}){
  const [briefing,setBriefing]=useState(false);
  const [strategyName,setStrategyName]=useState(''),[context,setContext]=useState('');
@@ -27,6 +36,9 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  const requestRef=useRef<AbortController|null>(null),nativeDrag=useRef<{id:string;field:Battlefield;planId:string;version:number}|null>(null);
  const [field,setField]=useState<Battlefield>('MAIN');
  const [boards,setBoards]=useState<Record<Battlefield,BoardState>>(()=>({MAIN:blank(),SUB:blank()}));
+ const [sharedMaps,setSharedMaps]=useState<Record<Battlefield,string|null>>({MAIN:null,SUB:null});
+ const [mapStatus,setMapStatus]=useState<Record<Battlefield,string>>({MAIN:'Loading default map…',SUB:'Loading default map…'});
+ const [mapReload,setMapReload]=useState(0);
  const [busy,setBusy]=useState<Battlefield|null>(null),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const [cursor,setCursor]=useState<Point|null>(null),[dragging,setDragging]=useState(false);
  const drag=useRef<Drag|null>(null),alive=useRef(true),input=useRef<HTMLInputElement>(null);
@@ -42,6 +54,26 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  const patternId=useId().replace(/:/g,'');
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const board=boards[field],map=MAPS[field],v=board.view;
+ const displayImage=(key:Battlefield)=>boards[key].mapMode==='default'?sharedMaps[key]:boards[key].mapMode==='local'?boards[key].image:null;
+ const displayedImage=displayImage(field);
+ useEffect(()=>{
+  const controller=new AbortController();
+  for(const key of ['MAIN','SUB'] as const){
+   setMapStatus(old=>({...old,[key]:'Loading default map…'}));
+   void (async()=>{
+    try{
+     const response=await fetch('/api/management/battlefield-maps/'+MAPS[key].id,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+     if(response.status===401){if(!controller.signal.aborted)onExpired();return;}
+     if(response.status===404)throw Error('Default map not installed or not verified. Neutral grid available.');
+     if(!response.ok||response.headers.get('Content-Type')?.split(';')[0]!=='image/webp')throw Error('Default map unavailable.');
+     const bytes=await response.arrayBuffer();
+     const image=await verifyImage(key,bytes);
+     if(!controller.signal.aborted){setSharedMaps(old=>({...old,[key]:image}));setMapStatus(old=>({...old,[key]:'Verified default map'}));}
+    }catch(e){if(!controller.signal.aborted){setSharedMaps(old=>({...old,[key]:null}));setMapStatus(old=>({...old,[key]:e instanceof Error?e.message:'Default map unavailable.'}));}}
+   })();
+  }
+  return()=>controller.abort();
+ },[onExpired,mapReload]);
  const activeTool=canEdit?tool:'pan',history=board.history,annotations=history.present;
  const selected=annotations.find(a=>a.id===selection);
  const locked=!!preview||dragging||planBusy||strategyBusy;
@@ -246,13 +278,8 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
   const target=field,expected=MAPS[target];setBusy(target);setError('');setNotice('');
   try{
    if(file.size!==expected.bytes)throw Error('Choose the supplied map '+expected.id+' WebP copy (exact file).');
-   const bytes=await file.arrayBuffer();
-   if(!globalThis.crypto?.subtle)throw Error('Map verification requires a secure HTTPS or localhost session.');
-   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
-   if(digest!==expected.sha256)throw Error('This file does not match map '+expected.id+'. Check Main/Sub selection.');
-   let binary='';for(const byte of new Uint8Array(bytes))binary+=String.fromCharCode(byte);
-   const image='data:image/webp;base64,'+btoa(binary);
-   if(alive.current){update(target,{image});setNotice(expected.label+' loaded locally.');}
+   const image=await verifyImage(target,await file.arrayBuffer());
+   if(alive.current){update(target,{image,mapMode:'local'});setNotice(expected.label+' loaded locally.');}
   }catch(e){if(alive.current)setError(e instanceof Error?e.message:'Unable to load map.');}
   finally{if(alive.current){setBusy(null);if(input.current)input.current.value='';}}
  }
@@ -260,9 +287,9 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  return <section className="tactical-board" aria-label="Battlefield tactical whiteboard">
   <header className="phase-header"><span className="roster-eyebrow">GUILD COMMAND CENTER / STRATEGIC COMMAND</span><h1>Tactical Whiteboard</h1><p>Draw and annotate Main and Sub battlefield strategies.</p><div className="tactical-toolbar"><button type="button" disabled={locked||busy!==null} onClick={()=>{cancelGesture();setBriefing(true);}}>Open commander briefing</button></div></header>
   <section className="roster-card"><TacticalStrategyPanel items={strategyItems} offset={strategyOffset} hasMore={strategyMore} chosen={strategyChosen} onChoose={setStrategyChosen} onList={offset=>void refreshStrategies(offset)} onOpen={(id,version)=>void openStrategy(id,version)} saved={saved} name={strategyName} context={context} onName={setStrategyName} onContext={setContext} onSave={copy=>void persistStrategy(copy)} onNew={newStrategy} dirty={dirty} busy={strategyBusy} locked={locked} canEdit={canEdit} sourceCurrent={usableSource} points={pointCount(payload)} error={strategyError} notice={strategyNotice}/></section>
-  {briefing&&<TacticalBriefing draft={payload} images={{MAIN:boards.MAIN.image,SUB:boards.SUB.image}} formation={plan} initialField={field} saved={saved} dirty={dirty} sourceCurrent={usableSource} canEdit={canEdit} onClose={()=>setBriefing(false)}/>}
+  {briefing&&<TacticalBriefing draft={payload} images={{MAIN:displayImage('MAIN'),SUB:displayImage('SUB')}} formation={plan} initialField={field} saved={saved} dirty={dirty} sourceCurrent={usableSource} canEdit={canEdit} onClose={()=>setBriefing(false)}/>}
   <section className="roster-card tactical-panel">
-   <div className="roster-card-title"><div><h2>{map.label}</h2><p>Map {map.id} · {board.image?'Verified local map copy':'Neutral grid preview'}</p></div><span className="tactical-local">{dirty?'Unsaved changes':saved?'Saved revision '+saved.version:'Local draft'}</span></div>
+   <div className="roster-card-title"><div><h2>{map.label}</h2><p>Map {map.id} · {displayedImage?(board.mapMode==='default'?'Verified default map':'Verified local map copy'):'Neutral grid preview'}</p></div><span className="tactical-local">{dirty?'Unsaved changes':saved?'Saved revision '+saved.version:'Local draft'}</span></div>
    <div className="member-performance-tabs" role="group" aria-label="Battlefield"><button type="button" aria-pressed={field==='MAIN'} onClick={()=>switchField('MAIN')}>Main battlefield</button><button type="button" aria-pressed={field==='SUB'} onClick={()=>switchField('SUB')}>Sub battlefield</button></div>
    {canEdit&&<><div className="tactical-toolbar tactical-drawing-tools" role="group" aria-label="Drawing tools">{tools.map(t=><button key={t.id} type="button" disabled={locked} aria-pressed={activeTool===t.id} onClick={()=>changeTool(t.id)}>{t.name}</button>)}</div>
    <div className="tactical-toolbar" role="group" aria-label="Drawing options">
@@ -283,19 +310,19 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
     <svg key={field} className={'tactical-map '+(v.size<1?'is-zoomed ':'')+(dragging?'is-panning ':'')+(activeTool!=='pan'?'is-drawing':'')} viewBox={v.x+' '+v.y+' '+v.size+' '+v.size} tabIndex={0} aria-label={map.label+' interactive map. Arrow keys pan or nudge selected annotation, plus and minus zoom, Home resets, Escape cancels.'} role="group" onKeyDown={keyboard} onPointerDown={start} onPointerMove={move} onPointerUp={e=>finish(e,true)} onPointerCancel={e=>finish(e,false)} onLostPointerCapture={e=>finish(e,false)} onPointerLeave={()=>setCursor(null)} onDragOver={e=>{if(nativeDrag.current&&canEdit&&!locked){e.preventDefault();e.dataTransfer.dropEffect='move';}}} onDrop={dropParty}>
      <defs><pattern id={patternId} width={1/GRID_SIZE} height={1/GRID_SIZE} patternUnits="userSpaceOnUse"><path d={`M ${1/GRID_SIZE} 0 H 0 V ${1/GRID_SIZE}`} fill="none" stroke="#e2e8f0" strokeOpacity=".75" strokeWidth=".0013"/></pattern></defs>
      <rect width={1} height={1} fill="#162333"/>
-     {board.image&&<image href={board.image} x={0} y={0} width={1} height={1} preserveAspectRatio="xMidYMid meet" pointerEvents="none"/>}
+     {displayedImage&&<image href={displayedImage} x={0} y={0} width={1} height={1} preserveAspectRatio="xMidYMid meet" pointerEvents="none"/>}
      {board.grid&&<g pointerEvents="none"><rect width={1} height={1} fill={`url(#${patternId})`}/>{Array.from({length:GRID_SIZE},(_,i)=><g key={i} fontSize=".017" fontWeight="600" fill="#fff" stroke="#111827" strokeWidth=".003" paintOrder="stroke" textAnchor="middle"><text x={(i+.5)/GRID_SIZE} y=".021">{String.fromCharCode(65+i)}</text><text x=".019" y={(i+.6)/GRID_SIZE}>{i+1}</text></g>)}</g>}
      {annotations.filter(a=>a.kind!=='party'&&preview?.id!==a.id).map(a=>renderAnnotation(a,activeTool==='select'))}
      {annotations.filter(a=>a.kind==='party'&&preview?.id!==a.id).map(a=>renderAnnotation(a,activeTool==='select'))}
      {preview&&renderAnnotation(preview,false)}
     </svg>
     <div className="tactical-coordinate"><span>Center {gridCell(center)}</span><span>{cursor?'Pointer '+gridCell(cursor)+' · '+(cursor.x*100).toFixed(1)+'%, '+(cursor.y*100).toFixed(1)+'%':'Normalized map coordinates · origin top left'}</span></div>
-   </div><aside className="tactical-info"><TacticalFormationPanel plans={plans} truncated={plansTruncated} plan={plan} requested={requested} sourceLocked={!canEdit&&!!saved} onRequest={setRequested} onLoad={()=>void loadPlan()} onRefresh={()=>void refreshPlans()} busy={planBusy} error={planError} field={field} items={annotations} members={members} armed={armed} selected={selected?.kind==='party'?selected.partyId:null} canEdit={canEdit} locked={locked} onArm={arm} onDrag={beginNativeDrag} onDragEnd={()=>{nativeDrag.current=null;}} onCenter={id=>deploy(id,center)} onSelect={selectToken}/>{canEdit&&<><h3>Annotations</h3><label className="tactical-file-label">Select annotation<select value={selected?.id??''} disabled={locked} onChange={e=>{changeTool('select');setSelection(e.target.value||null);}}><option value="">None selected</option>{annotations.map(a=><option key={a.id} value={a.id}>{displayName(a)}</option>)}</select></label>{selected&&<div className="tactical-toolbar" aria-label="Move selected annotation"><button type="button" disabled={locked} onClick={()=>nudge(-.01,0)} aria-label="Move annotation left">←</button><button type="button" disabled={locked} onClick={()=>nudge(0,-.01)} aria-label="Move annotation up">↑</button><button type="button" disabled={locked} onClick={()=>nudge(0,.01)} aria-label="Move annotation down">↓</button><button type="button" disabled={locked} onClick={()=>nudge(.01,0)} aria-label="Move annotation right">→</button></div>}</>}<h3>Map source</h3><p>Choose your supplied map {map.id} WebP copy. The file stays in this browser and is not uploaded or saved.</p><label className="tactical-file-label">Load local map<input ref={input} type="file" accept=".webp,image/webp" disabled={busy!==null} onChange={e=>void load(e.target.files?.[0])}/></label>
-   <button type="button" disabled={!board.image||busy!==null} onClick={()=>{update(field,{image:null});setNotice('Local map removed.');}}>Use neutral grid</button>
+   </div><aside className="tactical-info"><TacticalFormationPanel plans={plans} truncated={plansTruncated} plan={plan} requested={requested} sourceLocked={!canEdit&&!!saved} onRequest={setRequested} onLoad={()=>void loadPlan()} onRefresh={()=>void refreshPlans()} busy={planBusy} error={planError} field={field} items={annotations} members={members} armed={armed} selected={selected?.kind==='party'?selected.partyId:null} canEdit={canEdit} locked={locked} onArm={arm} onDrag={beginNativeDrag} onDragEnd={()=>{nativeDrag.current=null;}} onCenter={id=>deploy(id,center)} onSelect={selectToken}/>{canEdit&&<><h3>Annotations</h3><label className="tactical-file-label">Select annotation<select value={selected?.id??''} disabled={locked} onChange={e=>{changeTool('select');setSelection(e.target.value||null);}}><option value="">None selected</option>{annotations.map(a=><option key={a.id} value={a.id}>{displayName(a)}</option>)}</select></label>{selected&&<div className="tactical-toolbar" aria-label="Move selected annotation"><button type="button" disabled={locked} onClick={()=>nudge(-.01,0)} aria-label="Move annotation left">←</button><button type="button" disabled={locked} onClick={()=>nudge(0,-.01)} aria-label="Move annotation up">↑</button><button type="button" disabled={locked} onClick={()=>nudge(0,.01)} aria-label="Move annotation down">↓</button><button type="button" disabled={locked} onClick={()=>nudge(.01,0)} aria-label="Move annotation right">→</button></div>}</>}<h3>Map source</h3><p>Default map {map.id} loads automatically when installed by the operator. Local verified copies remain available as a fallback.</p><p role="status">{mapStatus[field]}</p><button type="button" disabled={busy!==null} onClick={()=>{update(field,{mapMode:'default'});setMapReload(n=>n+1);setNotice('');}}>Use / retry default map</button><label className="tactical-file-label">Load local map<input ref={input} type="file" accept=".webp,image/webp" disabled={busy!==null} onChange={e=>void load(e.target.files?.[0])}/></label>
+   <button type="button" disabled={board.mapMode==='neutral'||busy!==null} onClick={()=>{update(field,{image:null,mapMode:'neutral'});setNotice('Neutral background selected.');}}>Use neutral grid</button>
    {busy&&<p role="status">Verifying local map…</p>}{notice&&<p role="status">{notice}</p>}{error&&<p className="phase-error" role="alert">{error}</p>}
    <h3>Navigation</h3><p>Choose Pan, zoom in and drag, or use the directional controls. Main and Sub retain independent viewports and annotation histories while this workspace is open.</p>
    <p>Grid A–P / 1–16 is a planning reference only, not an official game coordinate system. No assumed spawn side, objectives or lanes.</p>
-   <p className="roster-note">Party placements reference the loaded formation version. Save explicitly to retain both boards; local map artwork is never uploaded. Unsaved changes are discarded when leaving.</p></aside></div>
+   <p className="roster-note">Party placements reference the loaded formation version. Save explicitly to retain both boards; map artwork is not stored in strategy revisions. Unsaved changes are discarded when leaving.</p></aside></div>
   </section>
  </section>;
 }
