@@ -451,3 +451,18 @@ export const opponentEncounterLinks=pgTable('opponent_encounter_links',{
   createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
 },table=>[index('opponent_encounter_links_guild_idx').on(table.guildId),
   foreignKey({name:'opponent_links_workbook_fk',columns:[table.workbookId],foreignColumns:[leagueWorkbookImports.id]}).onDelete('restrict')]);
+
+// Append-only tactical strategy revisions; immutable roster history is the source.
+export const tacticalStrategyRevisions=pgTable('tactical_strategy_revisions',{
+ id:uuid('id').primaryKey().defaultRandom(),
+ strategyId:uuid('strategy_id').notNull(),
+ version:integer('version').notNull(),
+ name:varchar('name',{length:80}).notNull(),
+ context:varchar('context',{length:500}).notNull(),
+ formationRevisionId:uuid('formation_revision_id'),
+ boards:jsonb('boards').$type<import('../tactical/validation.js').Boards>().notNull(),
+ actorId:uuid('actor_id'),
+ createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
+},t=>[uniqueIndex('tactical_strategy_version_uidx').on(t.strategyId,t.version),
+ foreignKey({name:'tactical_strategy_formation_fk',columns:[t.formationRevisionId],foreignColumns:[rosterPlanHistory.id]}).onDelete('restrict'),
+ foreignKey({name:'tactical_strategy_actor_fk',columns:[t.actorId],foreignColumns:[officerAccounts.id]}).onDelete('set null')]);

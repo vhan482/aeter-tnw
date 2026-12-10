@@ -1,9 +1,11 @@
-import {useEffect,useId,useRef,useState,type PointerEvent,type KeyboardEvent,type DragEvent} from 'react';
+import {useEffect,useId,useMemo,useRef,useState,type PointerEvent,type KeyboardEvent,type DragEvent} from 'react';
 import {MAPS,GRID_SIZE,fullViewport,zoomViewport,panViewport,boardPoint,gridCell,type Battlefield,type Viewport,type Point} from './lib/tactical-viewport';
 import './tactical-board.css';
 import {TacticalAnnotation} from './TacticalAnnotations';
 import {TacticalPartyToken} from './TacticalPartyToken';
 import {TacticalFormationPanel} from './TacticalFormationPanel';
+import {TacticalStrategyPanel} from './TacticalStrategyPanel';
+import {blankStrategy,strategyKey,draftFromSaved,saveDraft,pointCount,type StrategyDraft,type StrategySummary,type OpenStrategy} from './lib/tactical-strategies';
 import {fieldParties,placeParty,hasTokenHistory,withoutPartyHistory,sameFormation,type Formation,type FormationSummary,type TacticalMember} from './lib/tactical-parties';
 import {COLORS,WIDTHS,MAX_ANNOTATIONS,MAX_LABEL,emptyHistory,commit,undo,redo,addPoint,translate,useful,labelText,annotationName,type Annotation,type DrawingTool,type History,type Ink,type InkWidth} from './lib/tactical-drawing';
 
@@ -13,6 +15,12 @@ type Drag={id:number;x:number;y:number;view:Viewport;width:number;height:number}
 type DrawingGesture={id:number;field:Battlefield;origin:Point;view:Viewport;annotation:Annotation;moving:boolean};
 const tools:ReadonlyArray<{id:DrawingTool;name:string}>=[{id:'select',name:'Select'},{id:'pan',name:'Pan'},{id:'pen',name:'Pen'},{id:'line',name:'Line'},{id:'arrow',name:'Arrow'},{id:'rectangle',name:'Rectangle'},{id:'ellipse',name:'Circle / zone'},{id:'text',name:'Text'},{id:'marker',name:'Marker'}];
 export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit:boolean;onDirtyChange?:(dirty:boolean)=>void;onExpired:()=>void;members:ReadonlyArray<TacticalMember>}){
+ const [strategyName,setStrategyName]=useState(''),[context,setContext]=useState('');
+ const [saved,setSaved]=useState<{id:string;version:number;latestVersion:number}|null>(null),[sourceCurrent,setSourceCurrent]=useState(true);
+ const [strategyItems,setStrategyItems]=useState<StrategySummary[]>([]),[strategyOffset,setStrategyOffset]=useState(0),[strategyMore,setStrategyMore]=useState(false),[strategyChosen,setStrategyChosen]=useState('');
+ const [strategyBusy,setStrategyBusy]=useState(false),[strategyError,setStrategyError]=useState(''),[strategyNotice,setStrategyNotice]=useState('');
+ const [baseline,setBaseline]=useState(()=>strategyKey(blankStrategy()));
+ const strategyRequest=useRef<AbortController|null>(null);
  const [plans,setPlans]=useState<FormationSummary[]>([]),[plansTruncated,setPlansTruncated]=useState(false),[plan,setPlan]=useState<Formation|null>(null),[requested,setRequested]=useState(''),[planBusy,setPlanBusy]=useState(false),[planError,setPlanError]=useState(''),[armed,setArmed]=useState('');
  const requestRef=useRef<AbortController|null>(null),nativeDrag=useRef<{id:string;field:Battlefield;planId:string;version:number}|null>(null);
  const [field,setField]=useState<Battlefield>('MAIN');
@@ -23,7 +31,10 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  const [tool,setTool]=useState<DrawingTool>(canEdit?'pen':'pan'),[color,setColor]=useState<Ink>(COLORS[0]),[width,setWidth]=useState<InkWidth>(WIDTHS[1]),[label,setLabel]=useState('');
  const [selection,setSelection]=useState<string|null>(null),[preview,setPreview]=useState<Annotation|null>(null);
  const gesture=useRef<DrawingGesture|null>(null);
- const dirty=Object.values(boards).some(b=>b.history.present.length>0||b.history.past.some(p=>p.length>0)||b.history.future.some(p=>p.length>0));
+ const draft=useMemo<StrategyDraft>(()=>({name:strategyName,context,source:plan?{id:plan.id,version:plan.version}:null,boards:{MAIN:{grid:boards.MAIN.grid,objects:boards.MAIN.history.present},SUB:{grid:boards.SUB.grid,objects:boards.SUB.history.present}}}),[strategyName,context,plan,boards.MAIN.grid,boards.SUB.grid,boards.MAIN.history.present,boards.SUB.history.present]);
+ const payload=useMemo(()=>saveDraft(draft),[draft]);
+ const draftKey=useMemo(()=>strategyKey(payload),[payload]);
+ const dirty=canEdit&&draftKey!==baseline;
  useEffect(()=>{onDirtyChange?.(dirty);return()=>onDirtyChange?.(false);},[dirty,onDirtyChange]);
  useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
  const patternId=useId().replace(/:/g,'');
@@ -31,8 +42,68 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  const board=boards[field],map=MAPS[field],v=board.view;
  const activeTool=canEdit?tool:'pan',history=board.history,annotations=history.present;
  const selected=annotations.find(a=>a.id===selection);
- const locked=!!preview||dragging||planBusy;
+ const locked=!!preview||dragging||planBusy||strategyBusy;
+ const listedSource=plans.find(p=>p.id===plan?.id);
+ const usableSource=sourceCurrent&&(!plan||!listedSource||listedSource.version===plan.version);
  const parties=fieldParties(plan,field),partyById=new Map(parties.map(p=>[p.id,p]));
+ function beginStrategyRequest(){strategyRequest.current?.abort();const controller=new AbortController();strategyRequest.current=controller;setStrategyBusy(true);setStrategyError('');setStrategyNotice('');return controller;}
+ async function strategyApi<T>(suffix:string,controller:AbortController,init:RequestInit={}):Promise<T>{
+  const response=await fetch('/api/management/tactical-strategies'+suffix,{...init,credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json'}});
+  if(response.status===401&&!controller.signal.aborted)onExpired();
+  if(!response.ok){const body=await response.json().catch(()=>({})) as {error?:string};throw Error(body.error||'Strategy request failed ('+response.status+')');}
+  return response.json() as Promise<T>;
+ }
+ async function listStrategies(offset:number,controller:AbortController){
+  const r=await strategyApi<{items:StrategySummary[];hasMore:boolean}>('?offset='+offset,controller);
+  if(!controller.signal.aborted){setStrategyItems(r.items);setStrategyOffset(offset);setStrategyMore(r.hasMore);setStrategyChosen(old=>r.items.some(s=>s.id===old)?old:'');}
+ }
+ async function refreshStrategies(offset=0){
+  const controller=beginStrategyRequest();
+  try{await listStrategies(offset,controller);}
+  catch(e){if(!controller.signal.aborted)setStrategyError(e instanceof Error?e.message:'Unable to load strategies');}
+  finally{if(!controller.signal.aborted)setStrategyBusy(false);}
+ }
+ useEffect(()=>{void refreshStrategies();return()=>strategyRequest.current?.abort();},[onExpired]);
+ function discardStrategy(){return !dirty||window.confirm('Discard unsaved strategy changes on both battlefields?');}
+ function replaceDraft(next:StrategyDraft,formation:Formation|null){
+  cancelGesture();setSelection(null);setArmed('');nativeDrag.current=null;setField('MAIN');setCursor(null);setTool(canEdit?'select':'pan');
+  setStrategyName(next.name);setContext(next.context);setPlan(formation);setRequested(formation?.id??'');
+  setBoards(old=>({MAIN:{...old.MAIN,view:fullViewport(),grid:next.boards.MAIN.grid,history:{...emptyHistory(),present:next.boards.MAIN.objects}},SUB:{...old.SUB,view:fullViewport(),grid:next.boards.SUB.grid,history:{...emptyHistory(),present:next.boards.SUB.objects}}}));
+  setBaseline(strategyKey(saveDraft(next)));
+ }
+ function newStrategy(){
+  if(!canEdit||locked||!discardStrategy())return;
+  replaceDraft(blankStrategy(),null);setSaved(null);setSourceCurrent(true);setStrategyChosen('');setStrategyError('');setStrategyNotice('New local strategy.');
+ }
+ async function openStrategy(id:string,version?:number){
+  if(locked||!discardStrategy())return;
+  const controller=beginStrategyRequest();
+  try{
+   const r=await strategyApi<OpenStrategy>('/'+encodeURIComponent(id)+(version===undefined?'':'?version='+version),controller);
+   if(controller.signal.aborted)return;
+   replaceDraft(draftFromSaved(r),r.formation);setSourceCurrent(r.sourceCurrent);
+   setSaved({id:r.strategy.id,version:r.strategy.version,latestVersion:r.strategy.latestVersion});setStrategyChosen(r.strategy.id);
+   setStrategyNotice('Opened saved revision '+r.strategy.version+'.');
+  }catch(e){if(!controller.signal.aborted)setStrategyError(e instanceof Error?e.message:'Unable to open strategy');}
+  finally{if(!controller.signal.aborted)setStrategyBusy(false);}
+ }
+ async function persistStrategy(copy:boolean){
+  if(!canEdit||locked||!usableSource||!payload.name||pointCount(payload)>10000)return;
+  if(saved&&!copy&&saved.version!==saved.latestVersion)return;
+  if(copy&&!window.confirm('Save this board as a separate strategy? The original will remain unchanged.'))return;
+  const controller=beginStrategyRequest();
+  const target=copy?null:saved;
+  try{
+   const r=await strategyApi<{strategy:StrategySummary}>(target?'/'+encodeURIComponent(target.id):'',controller,{method:target?'PUT':'POST',body:JSON.stringify(target?{...payload,version:target.version}:payload)});
+   if(controller.signal.aborted)return;
+   setSaved({id:r.strategy.id,version:r.strategy.version,latestVersion:r.strategy.version});
+   setStrategyName(payload.name);setContext(payload.context);setBaseline(strategyKey(payload));setSourceCurrent(true);
+   setStrategyNotice('Saved revision '+r.strategy.version+' for both battlefields.');
+   try{await listStrategies(0,controller);if(!controller.signal.aborted)setStrategyChosen(r.strategy.id);}
+   catch{if(!controller.signal.aborted)setStrategyError('Strategy saved, but the library could not refresh. Use Refresh.');}
+  }catch(e){if(!controller.signal.aborted)setStrategyError(e instanceof Error?e.message:'Unable to save strategy');}
+  finally{if(!controller.signal.aborted)setStrategyBusy(false);}
+ }
  function beginRequest(){requestRef.current?.abort();const controller=new AbortController();requestRef.current=controller;setPlanBusy(true);setPlanError('');return controller;}
  async function fetchPlan<T>(suffix:string,controller:AbortController):Promise<T>{
   const r=await fetch('/api/management/roster-plans'+suffix,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
@@ -48,7 +119,7 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  }
  useEffect(()=>{void refreshPlans();return()=>requestRef.current?.abort();},[onExpired]);
  async function loadPlan(){
-  if(!requested||locked)return;
+  if(!requested||locked||(!canEdit&&!!saved))return;
   const request=beginRequest();
   try{
    const {plan:next}=await fetchPlan<{plan:Formation}>('/'+encodeURIComponent(requested),request);
@@ -58,7 +129,7 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
     setBoards(old=>({MAIN:{...old.MAIN,history:withoutPartyHistory(old.MAIN.history)},SUB:{...old.SUB,history:withoutPartyHistory(old.SUB.history)}}));
     setSelection(null);setArmed('');nativeDrag.current=null;setTool(canEdit?'select':'pan');
    }
-   setPlan(next);
+   setPlan(next);setSourceCurrent(true);
    setPlans(old=>old.map(p=>p.id===next.id?{...p,name:next.name,eventOn:next.eventOn,version:next.version,updatedAt:next.updatedAt}:p));
   }catch(e){if(!request.signal.aborted)setPlanError(e instanceof Error?e.message:'Unable to load formation');}
   finally{if(!request.signal.aborted)setPlanBusy(false);}
@@ -91,7 +162,7 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  }
  function renderAnnotation(a:Annotation,interactive:boolean){return a.kind==='party'?<TacticalPartyToken key={a.id} token={a} party={partyById.get(a.partyId)} selected={a.id===selection} interactive={interactive}/>:<TacticalAnnotation key={a.id} a={a} selected={a.id===selection} interactive={interactive}/>;}
  function displayName(a:Annotation){return a.kind==='party'?'Party: '+(partyById.get(a.partyId)?.name??'Unknown party'):annotationName(a);}
- function editHistory(change:(h:History)=>History){if(!canEdit)return;setBoards(old=>({...old,[field]:{...old[field],history:change(old[field].history)}}));}
+ function editHistory(change:(h:History)=>History){if(!canEdit||strategyBusy||planBusy)return;setBoards(old=>({...old,[field]:{...old[field],history:change(old[field].history)}}));}
  function add(a:Annotation){if(!useful(a))return;editHistory(h=>commit(h,[...h.present,a]));}
  function remove(){if(!selected||locked)return;editHistory(h=>commit(h,h.present.filter(a=>a.id!==selected.id)));setSelection(null);}
  function historyStep(direction:'undo'|'redo'){if(locked)return;editHistory(direction==='undo'?undo:redo);setSelection(null);setArmed('');if(tool==='party')setTool('select');}
@@ -105,7 +176,7 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  function pan(dx:number,dy:number){if(gesture.current||drag.current)return;update(field,{view:panViewport(v,dx,dy)});setCursor(null);}
  function relative(e:PointerEvent<SVGSVGElement>){const r=e.currentTarget.getBoundingClientRect();return {x:(e.clientX-r.left)/Math.max(1,r.width),y:(e.clientY-r.top)/Math.max(1,r.height)};}
  function start(e:PointerEvent<SVGSVGElement>){
-  if(e.button!==0||drag.current||gesture.current||planBusy)return;
+  if(e.button!==0||drag.current||gesture.current||planBusy||strategyBusy)return;
   if(activeTool==='pan'){
    if(v.size===1)return;
    const r=e.currentTarget.getBoundingClientRect();e.currentTarget.setPointerCapture(e.pointerId);
@@ -186,8 +257,9 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  const center=boardPoint(v,{x:.5,y:.5});
  return <section className="tactical-board" aria-label="Battlefield tactical whiteboard">
   <header className="phase-header"><span className="roster-eyebrow">GUILD COMMAND CENTER / STRATEGIC COMMAND</span><h1>Tactical Whiteboard</h1><p>Draw and annotate Main and Sub battlefield strategies.</p></header>
+  <section className="roster-card"><TacticalStrategyPanel items={strategyItems} offset={strategyOffset} hasMore={strategyMore} chosen={strategyChosen} onChoose={setStrategyChosen} onList={offset=>void refreshStrategies(offset)} onOpen={(id,version)=>void openStrategy(id,version)} saved={saved} name={strategyName} context={context} onName={setStrategyName} onContext={setContext} onSave={copy=>void persistStrategy(copy)} onNew={newStrategy} dirty={dirty} busy={strategyBusy} locked={locked} canEdit={canEdit} sourceCurrent={usableSource} points={pointCount(payload)} error={strategyError} notice={strategyNotice}/></section>
   <section className="roster-card tactical-panel">
-   <div className="roster-card-title"><div><h2>{map.label}</h2><p>Map {map.id} · {board.image?'Verified local map copy':'Neutral grid preview'}</p></div><span className="tactical-local">Local draft · not saved</span></div>
+   <div className="roster-card-title"><div><h2>{map.label}</h2><p>Map {map.id} · {board.image?'Verified local map copy':'Neutral grid preview'}</p></div><span className="tactical-local">{dirty?'Unsaved changes':saved?'Saved revision '+saved.version:'Local draft'}</span></div>
    <div className="member-performance-tabs" role="group" aria-label="Battlefield"><button type="button" aria-pressed={field==='MAIN'} onClick={()=>switchField('MAIN')}>Main battlefield</button><button type="button" aria-pressed={field==='SUB'} onClick={()=>switchField('SUB')}>Sub battlefield</button></div>
    {canEdit&&<><div className="tactical-toolbar tactical-drawing-tools" role="group" aria-label="Drawing tools">{tools.map(t=><button key={t.id} type="button" disabled={locked} aria-pressed={activeTool===t.id} onClick={()=>changeTool(t.id)}>{t.name}</button>)}</div>
    <div className="tactical-toolbar" role="group" aria-label="Drawing options">
@@ -199,7 +271,7 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
    </div><p className="roster-note">{activeTool==='party'?'Click the battlefield to place your selected party.':activeTool==='pan'?'Zoom in, then drag the board.':activeTool==='select'?'Select an annotation and drag to move it. Arrow keys nudge the selected annotation.':activeTool==='text'||activeTool==='marker'?'Enter a label and click its location.':'Drag on the battlefield to draw.'} · {annotations.length}/{MAX_ANNOTATIONS} board objects</p></>}
    {!canEdit&&<p className="roster-note">Clerk view: formation and map exploration only. Drawing and deployment are reserved for officers.</p>}
    <div className="tactical-toolbar" role="group" aria-label="Board navigation">
-    <button type="button" aria-pressed={board.grid} onClick={()=>update(field,{grid:!board.grid})}>{board.grid?'Grid on':'Grid off'}</button>
+    <button type="button" aria-pressed={board.grid} disabled={strategyBusy} onClick={()=>update(field,{grid:!board.grid})}>{board.grid?'Grid on':'Grid off'}</button>
     <button type="button" onClick={()=>zoom(.8)} disabled={v.size===1} aria-label="Zoom out">−</button><span className="tactical-zoom">{Math.round(100/v.size)}%</span><button type="button" onClick={()=>zoom(1.25)} disabled={v.size<=.125} aria-label="Zoom in">+</button>
     <button type="button" onClick={()=>pan(-.2,0)} disabled={v.x<=0} aria-label="Pan left">←</button><button type="button" onClick={()=>pan(0,-.2)} disabled={v.y<=0} aria-label="Pan up">↑</button><button type="button" onClick={()=>pan(0,.2)} disabled={v.y>=1-v.size} aria-label="Pan down">↓</button><button type="button" onClick={()=>pan(.2,0)} disabled={v.x>=1-v.size} aria-label="Pan right">→</button>
     <button type="button" disabled={locked} onClick={()=>{update(field,{view:fullViewport()});setCursor(null);}}>Reset view</button>
@@ -215,12 +287,12 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
      {preview&&renderAnnotation(preview,false)}
     </svg>
     <div className="tactical-coordinate"><span>Center {gridCell(center)}</span><span>{cursor?'Pointer '+gridCell(cursor)+' · '+(cursor.x*100).toFixed(1)+'%, '+(cursor.y*100).toFixed(1)+'%':'Normalized map coordinates · origin top left'}</span></div>
-   </div><aside className="tactical-info"><TacticalFormationPanel plans={plans} truncated={plansTruncated} plan={plan} requested={requested} onRequest={setRequested} onLoad={()=>void loadPlan()} onRefresh={()=>void refreshPlans()} busy={planBusy} error={planError} field={field} items={annotations} members={members} armed={armed} selected={selected?.kind==='party'?selected.partyId:null} canEdit={canEdit} locked={locked} onArm={arm} onDrag={beginNativeDrag} onDragEnd={()=>{nativeDrag.current=null;}} onCenter={id=>deploy(id,center)} onSelect={selectToken}/>{canEdit&&<><h3>Annotations</h3><label className="tactical-file-label">Select annotation<select value={selected?.id??''} disabled={locked} onChange={e=>{changeTool('select');setSelection(e.target.value||null);}}><option value="">None selected</option>{annotations.map(a=><option key={a.id} value={a.id}>{displayName(a)}</option>)}</select></label>{selected&&<div className="tactical-toolbar" aria-label="Move selected annotation"><button type="button" disabled={locked} onClick={()=>nudge(-.01,0)} aria-label="Move annotation left">←</button><button type="button" disabled={locked} onClick={()=>nudge(0,-.01)} aria-label="Move annotation up">↑</button><button type="button" disabled={locked} onClick={()=>nudge(0,.01)} aria-label="Move annotation down">↓</button><button type="button" disabled={locked} onClick={()=>nudge(.01,0)} aria-label="Move annotation right">→</button></div>}</>}<h3>Map source</h3><p>Choose your supplied map {map.id} WebP copy. The file stays in this browser and is not uploaded or saved.</p><label className="tactical-file-label">Load local map<input ref={input} type="file" accept=".webp,image/webp" disabled={busy!==null} onChange={e=>void load(e.target.files?.[0])}/></label>
+   </div><aside className="tactical-info"><TacticalFormationPanel plans={plans} truncated={plansTruncated} plan={plan} requested={requested} sourceLocked={!canEdit&&!!saved} onRequest={setRequested} onLoad={()=>void loadPlan()} onRefresh={()=>void refreshPlans()} busy={planBusy} error={planError} field={field} items={annotations} members={members} armed={armed} selected={selected?.kind==='party'?selected.partyId:null} canEdit={canEdit} locked={locked} onArm={arm} onDrag={beginNativeDrag} onDragEnd={()=>{nativeDrag.current=null;}} onCenter={id=>deploy(id,center)} onSelect={selectToken}/>{canEdit&&<><h3>Annotations</h3><label className="tactical-file-label">Select annotation<select value={selected?.id??''} disabled={locked} onChange={e=>{changeTool('select');setSelection(e.target.value||null);}}><option value="">None selected</option>{annotations.map(a=><option key={a.id} value={a.id}>{displayName(a)}</option>)}</select></label>{selected&&<div className="tactical-toolbar" aria-label="Move selected annotation"><button type="button" disabled={locked} onClick={()=>nudge(-.01,0)} aria-label="Move annotation left">←</button><button type="button" disabled={locked} onClick={()=>nudge(0,-.01)} aria-label="Move annotation up">↑</button><button type="button" disabled={locked} onClick={()=>nudge(0,.01)} aria-label="Move annotation down">↓</button><button type="button" disabled={locked} onClick={()=>nudge(.01,0)} aria-label="Move annotation right">→</button></div>}</>}<h3>Map source</h3><p>Choose your supplied map {map.id} WebP copy. The file stays in this browser and is not uploaded or saved.</p><label className="tactical-file-label">Load local map<input ref={input} type="file" accept=".webp,image/webp" disabled={busy!==null} onChange={e=>void load(e.target.files?.[0])}/></label>
    <button type="button" disabled={!board.image||busy!==null} onClick={()=>{update(field,{image:null});setNotice('Local map removed.');}}>Use neutral grid</button>
    {busy&&<p role="status">Verifying local map…</p>}{notice&&<p role="status">{notice}</p>}{error&&<p className="phase-error" role="alert">{error}</p>}
    <h3>Navigation</h3><p>Choose Pan, zoom in and drag, or use the directional controls. Main and Sub retain independent viewports and annotation histories while this workspace is open.</p>
    <p>Grid A–P / 1–16 is a planning reference only, not an official game coordinate system. No assumed spawn side, objectives or lanes.</p>
-   <p className="roster-note">Party placements reference the loaded formation version. Saved strategies are a subsequent batch. Leaving this workspace discards local drafts; no annotations or placements are uploaded.</p></aside></div>
+   <p className="roster-note">Party placements reference the loaded formation version. Save explicitly to retain both boards; local map artwork is never uploaded. Unsaved changes are discarded when leaving.</p></aside></div>
   </section>
  </section>;
 }
