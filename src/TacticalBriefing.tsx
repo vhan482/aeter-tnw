@@ -9,7 +9,7 @@ import {visibleObjects,revisionLabel,canExportBriefing,exportFilename,layerLabel
 type Props={draft:StrategyDraft;images:Record<Battlefield,string|null>;formation:Formation|null;initialField:Battlefield;saved:{version:number;latestVersion:number}|null;dirty:boolean;sourceCurrent:boolean;canEdit:boolean;onClose:()=>void};
 const NS='http://www.w3.org/2000/svg';
 /** Only locally rendered vector nodes are serialized. Artwork is never exported. */
-async function exportNeutralPng(diagram:SVGSVGElement,lines:string[],filename:string){
+async function exportNeutralPng(diagram:SVGSVGElement,lines:string[],filename:string,stillActive:()=>boolean){
  const copy=diagram.cloneNode(true) as SVGSVGElement;
  copy.querySelectorAll('image').forEach(n=>n.remove());
  // Fail closed if a future renderer introduces executable or linked content.
@@ -32,14 +32,15 @@ async function exportNeutralPng(diagram:SVGSVGElement,lines:string[],filename:st
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Image export is unavailable in this browser.');
  ctx.drawImage(img,0,0);
  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG generation failed')),'image/png'));
+ if(!stillActive())return;
  const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 export function TacticalBriefing(p:Props){
- const dialog=useRef<HTMLDialogElement>(null),diagram=useRef<SVGSVGElement>(null),closeButton=useRef<HTMLButtonElement>(null);
+ const dialog=useRef<HTMLDialogElement>(null),diagram=useRef<SVGSVGElement>(null),closeButton=useRef<HTMLButtonElement>(null),active=useRef(false);
  const [field,setField]=useState(p.initialField),[layers,setLayers]=useState<BriefingLayers>({grid:p.draft.boards[p.initialField].grid,drawings:true,parties:true,artwork:true});
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[exporting,setExporting]=useState(false);
  const pattern='briefing-'+useId().replace(/[^a-zA-Z0-9_-]/g,'');
- useEffect(()=>{const d=dialog.current;if(!d)return;d.showModal();closeButton.current?.focus();return()=>{if(document.fullscreenElement===d)void document.exitFullscreen().catch(()=>undefined);if(d.open)d.close();};},[]);
+ useEffect(()=>{const d=dialog.current;if(!d)return;active.current=true;d.showModal();closeButton.current?.focus();return()=>{active.current=false;if(document.fullscreenElement===d)void document.exitFullscreen().catch(()=>undefined);if(d.open)d.close();};},[]);
  const board=p.draft.boards[field],map=MAPS[field],items=visibleObjects(board.objects,layers),parties=fieldParties(p.formation,field),byId=new Map(parties.map(t=>[t.id,t]));
  const placed=board.objects.filter(a=>a.kind==='party').length,annotationCount=board.objects.length-placed;
  const revision=revisionLabel(p.saved,p.dirty);
@@ -54,17 +55,17 @@ export function TacticalBriefing(p:Props){
   if(!window.confirm('Export the visible layers as a neutral PNG? Game artwork will be omitted. Review annotations and share only with authorized guild recipients.'))return;
   setExporting(true);setError('');setNotice('');
   try{
-   await exportNeutralPng(diagram.current,[p.draft.name||'Untitled strategy',map.label+' / '+map.id+' | '+revision,p.formation?'Formation '+p.formation.name+' v'+p.formation.version:'Drawing-only strategy',p.sourceCurrent?'Source not flagged stale at load':'Historical / stale formation source',layerLabel(layers)],exportFilename(p.draft.name,field,p.saved.version));
-   setNotice('Neutral PNG generated. No game artwork or member list included.');
-  }catch(e){setError(e instanceof Error?e.message:'Unable to export briefing');}
-  finally{setExporting(false);}
+   await exportNeutralPng(diagram.current,[p.draft.name||'Untitled strategy',map.label+' / '+map.id+' | '+revision,p.formation?'Formation '+p.formation.name+' v'+p.formation.version:'Drawing-only strategy',p.sourceCurrent?'Source not flagged stale at load':'Historical / stale formation source',layerLabel(layers)],exportFilename(p.draft.name,field,p.saved.version),()=>active.current);
+   if(active.current)setNotice('Neutral PNG generated. No game artwork or member list included.');
+  }catch(e){if(active.current)setError(e instanceof Error?e.message:'Unable to export briefing');}
+  finally{if(active.current)setExporting(false);}
  }
  return <dialog ref={dialog} className="tactical-briefing" aria-labelledby="tactical-briefing-title" onCancel={e=>{e.preventDefault();if(!exporting)p.onClose();}}>
   <div className="tactical-briefing-shell">
    <header><div><span className="roster-eyebrow">AETERNUM / PRIVATE COMMANDER BRIEFING</span><h2 id="tactical-briefing-title">{p.draft.name||'Untitled strategy'}</h2><p>{revision} · Read-only presentation</p></div><button ref={closeButton} type="button" disabled={exporting} onClick={p.onClose}>Close briefing</button></header>
    <div className="tactical-toolbar" role="group" aria-label="Briefing battlefield"><button type="button" disabled={exporting} aria-pressed={field==='MAIN'} onClick={()=>switchField('MAIN')}>Main battlefield</button><button type="button" disabled={exporting} aria-pressed={field==='SUB'} onClick={()=>switchField('SUB')}>Sub battlefield</button><button type="button" onClick={()=>void fullscreen()}>Toggle fullscreen</button></div>
    <div className="tactical-toolbar" role="group" aria-label="Visible briefing layers">{(['grid','drawings','parties','artwork'] as const).map(key=><button key={key} type="button" disabled={exporting} aria-pressed={layers[key]} onClick={()=>toggle(key)}>{key==='artwork'?'Local map':key==='grid'?'Grid':key==='drawings'?'Drawings':'Party tokens'}: {layers[key]?'on':'off'}</button>)}</div>
-   <p className="tactical-briefing-status">{map.label} · {placed}/{parties.length} parties placed · {annotationCount} annotations · {layers.artwork&&p.images[field]?'Local verified map':'Neutral planning grid'}</p>
+   <p className="tactical-briefing-status">{map.label} · {placed}/{parties.length} parties placed · {annotationCount} annotations · {layers.artwork&&p.images[field]?'Local verified map':(layers.grid?'Neutral planning grid':'Neutral background')}</p>
    {!p.sourceCurrent&&<p className="phase-error" role="status">Formation source changed or was archived. Historical assignments are shown; do not treat them as the current roster.</p>}
    {p.saved&&p.saved.version<p.saved.latestVersion&&<p role="status">Historical revision: a newer revision was known when this strategy was opened.</p>}
    <div className="tactical-briefing-layout">
