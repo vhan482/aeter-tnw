@@ -130,7 +130,7 @@ export function registerActionCenterRoutes(app:Express,pool:pg.Pool,guards:Guard
       if(!account){invalid(res);return;}
       const [role]=await db.select({role:officerAccounts.role}).from(officerAccounts)
         .where(eq(officerAccounts.id,updates.assignedOfficerId)).limit(1);
-      if(!role || role.role==='CLERK'){invalid(res);return;}
+      if(!role || !['GUILD_LEADER','OFFICER'].includes(role.role)){invalid(res);return;}
     }
     const result=await db.transaction(async tx=>{
       const [before]=await tx.select().from(memberActionCases).where(eq(memberActionCases.id,id.data)).limit(1);
