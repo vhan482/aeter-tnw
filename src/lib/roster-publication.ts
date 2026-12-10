@@ -23,6 +23,7 @@ export function publicationFilename(name:string,field:Field,version:number,page:
 }
 export type PublicationOptions={draft:Draft;version:number;people:Map<string,PlannerMember>;page:PublicationPage;includeGr:boolean;grSource:string};
 const W=1680,PAD=24,GAP=12,CARD=(W-2*PAD-3*GAP)/4,INNER=CARD-28;
+const NAME_SIZE=25,NAME_LINE=30;
 const num=(n:number)=>n.toLocaleString('en-PH',{maximumFractionDigits:0});
 /** Render text-only graphics; no game artwork, external assets, or DOM screenshots. */
 export function renderPublication(canvas:HTMLCanvasElement,p:PublicationOptions){
@@ -43,10 +44,11 @@ export function renderPublication(canvas:HTMLCanvasElement,p:PublicationOptions)
   labelLines:wrap(row.label,W-2*PAD,22,true),
   cards:row.parties.map(party=>({
    party,title:wrap(party.name,INNER-64,22,true),
-   members:party.memberIds.map(id=>{const m=p.people.get(id);return {m,id,name:wrap(m?.characterName??'Unknown member',INNER-14,19,true),job:wrap((m?.jobClass??'Unknown class')+(party.leaderId===id?' · Leader':''),INNER-14,17)};})
+   members:party.memberIds.map(id=>{const m=p.people.get(id);return {m,id,name:wrap(m?.characterName??'Unknown member',INNER-14,NAME_SIZE,true),job:wrap((m?.jobClass??'Unknown class')+(party.leaderId===id?' · Leader':''),INNER-14,17)};})
   }))
  }));
- const cardHeight=(card:typeof prepared[number]['cards'][number])=>44+card.title.length*26+card.members.reduce((n,m)=>n+18+m.name.length*23+m.job.length*21+(p.includeGr?22:0),0)+Math.max(0,card.party.capacity-card.members.length)*30+32;
+ const memberHeight=(member:{name:string[];job:string[]})=>18+member.name.length*NAME_LINE+member.job.length*21+(p.includeGr?22:0);
+ const cardHeight=(card:typeof prepared[number]['cards'][number])=>44+card.title.length*26+card.members.reduce((n,m)=>n+memberHeight(m),0)+Math.max(0,card.party.capacity-card.members.length)*30+32;
  const rowHeight=(row:typeof prepared[number])=>row.labelLines.length*28+18+Math.max(0,...row.cards.map(cardHeight))+GAP;
  canvas.width=W;canvas.height=headerHeight+prepared.reduce((n,row)=>n+rowHeight(row),0)+80;
  if(canvas.height>8192)throw Error('Roster page too tall to render safely.');
@@ -73,9 +75,9 @@ export function renderPublication(canvas:HTMLCanvasElement,p:PublicationOptions)
    lineText(card.members.length+'/'+card.party.capacity,x+CARD-62,y+13,19,'#a8d9b9',true);
    yy+=9;
    for(const member of card.members){
-    const visual=classVisual(member.m?.jobClass),h=18+member.name.length*23+member.job.length*21+(p.includeGr?22:0);
+    const visual=classVisual(member.m?.jobClass),h=memberHeight(member);
     rect(x+10,yy,CARD-20,h-5,'#22344a');rect(x+10,yy,4,h-5,visual.accent);
-    let my=texts(member.name,x+20,yy+5,19,23,'#f1f5f9',true);
+    let my=texts(member.name,x+20,yy+5,NAME_SIZE,NAME_LINE,'#f1f5f9',true);
     my=texts(member.job,x+20,my,17,21,visual.accent);
     if(p.includeGr)lineText('GR '+(member.m?.gr==null?'Unknown':num(member.m.gr)),x+20,my,17,'#dbeafe');
     yy+=h;
