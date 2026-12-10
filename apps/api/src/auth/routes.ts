@@ -20,7 +20,7 @@ import { registerEvidenceRoutes } from '../evidence/routes.js';
 import { registerMirrorWorldRoutes } from '../mirror/routes.js';
 import { registerLeagueRoutes } from '../league/routes.js';
 
-type Role = 'GUILD_LEADER' | 'OFFICER' | 'CLERK';
+import {isRole,provisionableRoles,rosterEditorAllowed,type Role} from './roles.js';
 type Officer = {
   id: string;
   username: string;
@@ -36,7 +36,7 @@ const credentials = z.object({ username: USERNAME, password: z.string().min(1).m
 const createOfficer = z.object({
   username: USERNAME,
   displayName: z.string().trim().min(1).max(80),
-  role: z.enum(['OFFICER', 'CLERK']),
+  role: z.enum(provisionableRoles),
   temporaryPassword: PASSWORD.optional()
 }).strict();
 const changePassword = z.object({ currentPassword: z.string().min(1).max(128), newPassword: PASSWORD }).strict();
@@ -100,6 +100,7 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
   }
 
   const authenticate = (req: Request, res: Response, next: NextFunction) => {
+    if(res.locals.officer){next();return;}
     void (async () => {
     const token = readToken(req);
     if (!token) {
@@ -118,7 +119,7 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
         gt(officerSessions.expiresAt, new Date()),
         eq(officerAccounts.active, true))).limit(1);
     const found = records[0];
-    if (!found || !['GUILD_LEADER', 'OFFICER', 'CLERK'].includes(found.role)) {
+    if (!found || !isRole(found.role)) {
       res.status(401).json({ error: 'Sign in required' });
       return;
     }
@@ -275,6 +276,14 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
     res.status(204).end();
   }));
 
+  // Authenticate centrally before any management handler; new endpoints are
+  // denied by default to restricted accounts. Existing route guards remain.
+  app.use('/api/management', (_req,res,next)=>{res.setHeader('Cache-Control','no-store');next();}, authenticate, ready, (req,res,next)=>{
+    if(officerFrom(res).role==='ROSTER_EDITOR'&&!rosterEditorAllowed(req.method,req.originalUrl)){
+      res.status(403).json({error:'Roster Editor access is limited to Strategic Command'});return;
+    }
+    next();
+  });
   registerRosterRoutes(app, pool, { authenticate, ready, csrf });
   registerPlannerRoutes(app,pool,{authenticate,ready,csrf});
   registerTacticalRoutes(app,pool,{authenticate,ready,csrf});

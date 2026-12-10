@@ -18,7 +18,7 @@ const fmt=(v:number|string|null|undefined)=>{if(v==null)return '—';if(typeof v
 const date=(v:string)=>new Date(v).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'});
 const msg=(e:unknown)=>e instanceof Error?e.message:'Request failed';
 export function StrategicRoster({officer,onExpired,onDirtyChange}:Props){
- const canEdit=officer.role!=='CLERK';
+ const canEdit=['GUILD_LEADER','OFFICER','ROSTER_EDITOR'].includes(officer.role);
  const [plans,setPlans]=useState<Summary[]>([]),[pool,setPool]=useState<Pool|null>(null),[draft,setDraft]=useState<Draft|null>(null),[saved,setSaved]=useState<{id:string;version:number}|null>(null);
  const [dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[search,setSearch]=useState(''),[job,setJob]=useState(''),[role,setRole]=useState(''),[sort,setSort]=useState('class'),[minGr,setMinGr]=useState(''),[minCp,setMinCp]=useState(''),[matchId,setMatchId]=useState(''),[scope,setScope]=useState<PvpScope>('ALL'),[metric,setMetric]=useState<PvpMetric>('Player Damage'),[showPve,setShowPve]=useState(false),[selected,setSelected]=useState<string|null>(null),[field,setField]=useState<Field>('MAIN'),[sessionId,setSessionId]=useState(''),[poolBusy,setPoolBusy]=useState(false),[truncatedPlans,setTruncatedPlans]=useState(false);
  const [publication,setPublication]=useState<{draft:Draft;version:number;people:Map<string,PlannerMember>;grSource:string;initialField:Field}|null>(null);

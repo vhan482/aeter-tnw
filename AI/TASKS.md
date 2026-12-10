@@ -348,3 +348,10 @@ Owner approved INT-02B direction. Sequence: finish MW-UX-01/ORG-01C publication 
 ## Default tactical map acceptance
 
 Verify 30020 Main and 30021 Sub auto-load in editor and briefing after authorized private installation; hash mismatch/missing asset fallback, unknown ID 404, unauthenticated 401, no-store, neutral toggle/retry and local fallback. Verify reopening saved strategy retains positions and map selection does not dirty strategy. Export remains neutral. Install root-owned directory 0750 root:aeter and files 0640 root:aeter only after rights confirmation. No production installation yet.
+
+## Roster Editor RBAC acceptance
+
+- Leader can provision Roster Editor with generated temporary password; first-login gate and reset/disable session revocation remain.
+- Sign in with dedicated account and verify only Strategic Command visible; no background requests to registry/other modules. Create/edit/clone/reorder/save/reopen and publish roster PNG. Confirm dirty navigation warnings, password change and logout.
+- Authenticated direct HTTP GET/POST/PUT/PATCH/DELETE checks: allow only planner reads/writes and class icons, deny archive, registry, snapshots, League, Mirror, tactical, evidence, actions, officer administration and unknown management paths. CSRF, stale versions and no unauth access. Verify Guild Leader/Officer/Clerk regression. Existing planner metric exposure accepted as necessary planning scope; no per-formation restrictions in initial role. Integration tests committed, CI and actual browser verification pending.
+- Consolidate with merged PR69 typography after approval, rebuild API/frontend and verify current 18 migrations (no new migration). Do not create actual restricted account before secure release.

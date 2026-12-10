@@ -1,10 +1,15 @@
 import type { Request, Response, NextFunction } from 'express';
+import {canReview,canEditRoster,type Role} from '../auth/roles.js';
 export type Middleware = (req: Request, res: Response, next: NextFunction) => void;
 export type Guards = { authenticate: Middleware; ready: Middleware; csrf: Middleware };
-export type Officer = { id: string; role: 'GUILD_LEADER' | 'OFFICER' | 'CLERK' };
+export type Officer = { id: string; role: Role };
 export function actor(res: Response): Officer { return res.locals.officer as Officer; }
 export const reviewerOnly: Middleware = (_req, res, next) => {
-  if (actor(res).role === 'CLERK') { res.status(403).json({ error: 'Officer review access required' }); return; }
+  if (!canReview(actor(res).role)) { res.status(403).json({ error: 'Officer review access required' }); return; }
+  next();
+};
+export const rosterEditorOnly: Middleware = (_req,res,next)=>{
+  if(!canEditRoster(actor(res).role)){res.status(403).json({error:'Roster editing access required'});return;}
   next();
 };
 export const noStore: Middleware = (_req,res,next) => { res.setHeader('Cache-Control','no-store'); next(); };

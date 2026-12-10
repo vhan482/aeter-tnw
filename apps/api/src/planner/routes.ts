@@ -5,7 +5,7 @@ import {drizzle} from 'drizzle-orm/node-postgres';
 import type {NodePgDatabase} from 'drizzle-orm/node-postgres';
 import {z} from 'zod';
 import {members,memberAliases,memberWorkbookImports,mirrorWorldSessions,mirrorWorldBosses,mirrorWorldResults,leagueMatches,leagueWorkbookImports,leaguePlayerTabResults,rosterPlans,rosterParties,rosterAssignments,rosterPlanHistory} from '../db/schema.js';
-import {actor,conflict,handleConstraint,invalid,noStore,notFound,reviewerOnly,wrap,type Guards} from '../ops/common.js';
+import {actor,conflict,handleConstraint,invalid,noStore,notFound,rosterEditorOnly,wrap,type Guards} from '../ops/common.js';
 import {planRegistrySync} from '../roster/snapshot-sync.js';
 import {workbookPlannerStats,screenshotPlannerStats,type FieldStats} from './league-intelligence.js';
 import type {LeagueTabRow} from '../league/metrics.js';
@@ -101,11 +101,11 @@ export function registerPlannerRoutes(app:Express,pool:pg.Pool,guards:Guards){
      return {plan:{...plan,parties}};
    });
  }
- app.post(base,guards.csrf,reviewerOnly,wrap(async(req,res)=>{
+ app.post(base,guards.csrf,rosterEditorOnly,wrap(async(req,res)=>{
    const b=planInput.safeParse(req.body);if(!b.success){invalid(res);return;}
    try{const result=await write(null,null,b.data,actor(res).id);if('error' in result){res.status(result.status).json({error:result.error});return;}res.status(201).json(result);}catch(e){if(!handleConstraint(e,res))throw e;}
  }));
- app.put(base+'/:id',guards.csrf,reviewerOnly,wrap(async(req,res)=>{
+ app.put(base+'/:id',guards.csrf,rosterEditorOnly,wrap(async(req,res)=>{
    const id=uuid.safeParse(req.params.id),b=planInput.extend({version:z.number().int().min(1)}).safeParse(req.body);
    if(!id.success||!b.success){invalid(res);return;}
    const {version,...input}=b.data;

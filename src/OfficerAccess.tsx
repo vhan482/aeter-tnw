@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import RosterWorkspace from './RosterWorkspace';
+import {StrategicRoster} from './StrategicRoster';
 import './officer-access.css';
 
-type Role = 'GUILD_LEADER' | 'OFFICER' | 'CLERK';
+type Role = 'GUILD_LEADER' | 'OFFICER' | 'CLERK' | 'ROSTER_EDITOR';
+type ProvisionableRole=Exclude<Role,'GUILD_LEADER'>;
+const roleLabels:Record<Role,string>={GUILD_LEADER:'Guild Leader',OFFICER:'Officer',CLERK:'Clerk',ROSTER_EDITOR:'Roster Editor'};
 type Officer = {
   id: string; username: string; displayName: string; role: Role;
   mustChangePassword: boolean;
@@ -28,7 +31,7 @@ function OfficerManager({ onClose,officerId }: { onClose: () => void;officerId:s
   const [items, setItems] = useState<OfficerListItem[]>([]);
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [role, setRole] = useState<'OFFICER' | 'CLERK'>('OFFICER');
+  const [role, setRole] = useState<ProvisionableRole>('OFFICER');
   const [issued,setIssued]=useState<IssuedCredential|null>(null);
   const [addOpen,setAddOpen]=useState(false);
   const [listLoading,setListLoading]=useState(true);
@@ -100,7 +103,7 @@ function OfficerManager({ onClose,officerId }: { onClose: () => void;officerId:s
       {!listLoading&&!items.length&&<p>No accounts loaded.</p>}
       <div className="officer-list">
         {items.map(item=><div key={item.id} className="officer-account">
-          <div><strong>{item.displayName}</strong><small>@{item.username} · {item.role==='GUILD_LEADER'?'Guild Leader':item.role==='OFFICER'?'Officer':'Clerk'} · {!item.active?'Disabled':item.mustChangePassword?'Awaiting password setup':'Active'}</small></div>
+          <div><strong>{item.displayName}</strong><small>@{item.username} · {roleLabels[item.role]} · {!item.active?'Disabled':item.mustChangePassword?'Awaiting password setup':'Active'}</small></div>
           {item.active&&item.id!==officerId&&<div className="officer-actions">
             <button disabled={busy||!!issued} onClick={()=>void reset(item)}>Reset & generate password</button>
             <button disabled={busy||!!issued} onClick={()=>void disable(item)}>Disable</button>
@@ -111,13 +114,35 @@ function OfficerManager({ onClose,officerId }: { onClose: () => void;officerId:s
       {addOpen&&<form onSubmit={e => {if(!busy&&!issued)void add(e);}} className="officer-grid">
         <label>Login username<input value={username} autoComplete="off" required minLength={3} maxLength={32} onChange={e=>setUsername(e.target.value)} /></label>
         <label>Display name<input value={displayName} required maxLength={80} onChange={e=>setDisplayName(e.target.value)} /></label>
-        <label>Role<select value={role} onChange={e=>setRole(e.target.value as 'OFFICER'|'CLERK')}>
-          <option value="OFFICER">Officer</option><option value="CLERK">Clerk</option>
+        <label>Role<select value={role} onChange={e=>setRole(e.target.value as ProvisionableRole)}>
+          <option value="OFFICER">Officer</option><option value="CLERK">Clerk</option><option value="ROSTER_EDITOR">Roster Editor — Strategic Command only</option>
         </select></label>
+        {role==='ROSTER_EDITOR'&&<p className="officer-grid-note">Can create, edit, save and publish formations. Cannot archive formations, edit member records, open tactical strategies or manage accounts.</p>}
         <p className="officer-grid-note">A secure temporary password is generated automatically. New accounts are locked to the password-change screen until setup is complete.</p>
         <button disabled={busy||!!issued} type="submit" className="officer-primary">Create officer & generate password</button>
       </form>}
     </section>
+  </div>;
+}
+
+function RosterEditorWorkspace({officer,onSignOut,onChangePassword,onExpired}:{officer:Officer;onSignOut:()=>void;onChangePassword:()=>void;onExpired:()=>void}){
+  const dirty=useRef(false);
+  const onDirtyChange=useCallback((value:boolean)=>{dirty.current=value;},[]);
+  function leave(action:()=>void){if(!dirty.current||window.confirm('Discard unsaved formation changes?'))action();}
+  return <div className="roster-shell">
+    <aside className="roster-sidebar">
+      <div className="roster-brand"><span className="roster-mark">⚔</span><div><strong>AETERNUM</strong><small>Guild Operations</small></div></div>
+      <span className="roster-section-label">MANAGEMENT</span>
+      <nav className="roster-primary-nav" aria-label="Guild navigation">
+        <button type="button" className="roster-nav-active" aria-current="page">◇ <span>Strategic Command</span></button>
+      </nav>
+      <div className="roster-side-foot"><details className="roster-account"><summary><strong>{officer.displayName}</strong><small>My account</small></summary><div className="roster-account-actions">
+        <small>Roster Editor · @{officer.username}</small>
+        <button onClick={()=>leave(onChangePassword)}>Change password</button>
+        <button onClick={()=>leave(onSignOut)}>Sign out</button>
+      </div></details></div>
+    </aside>
+    <main className="roster-main"><StrategicRoster officer={officer} onExpired={onExpired} onDirtyChange={onDirtyChange}/></main>
   </div>;
 }
 
@@ -181,7 +206,7 @@ export default function OfficerAccess() {
   if (phase==='loading') return <main className="officer-auth-shell"><section className="officer-auth-card"><h1>Aeternum</h1><p>Checking officer session…</p></section></main>;
   if (phase==='guest' || !officer) return <main className="officer-auth-shell"><section className="officer-auth-card">
     <div className="officer-emblem">⚔</div><h1>Aeternum</h1><p>Guild Operations · Officer Access</p>
-    <p className="officer-caption">Only guild leadership, approved officers and clerks may sign in.</p>
+    <p className="officer-caption">Only accounts approved by guild leadership may sign in.</p>
     <form onSubmit={e=>void login(e)}>
       <label>Username<input autoFocus autoComplete="username" value={username} required
         onChange={e=>setUsername(e.target.value)} /></label>
@@ -208,7 +233,7 @@ export default function OfficerAccess() {
     <button type="button" onClick={()=>void logout()} disabled={busy}>Sign out</button>
   </section></main>;
   return <>
-    <RosterWorkspace officer={officer} onSignOut={()=>void logout()} onManageOfficers={()=>setManage(true)} onChangePassword={()=>{setError('');setChangeOpen(true);}} onExpired={expireSession} />
+    {officer.role==='ROSTER_EDITOR'?<RosterEditorWorkspace key={officer.id} officer={officer} onSignOut={()=>void logout()} onChangePassword={()=>{setError('');setChangeOpen(true);}} onExpired={expireSession}/>:<RosterWorkspace key={officer.id} officer={{...officer,role:officer.role}} onSignOut={()=>void logout()} onManageOfficers={()=>setManage(true)} onChangePassword={()=>{setError('');setChangeOpen(true);}} onExpired={expireSession} />}
     {error && <div className="officer-global-error" role="alert">{error}</div>}
     {manage && officer.role==='GUILD_LEADER' && <OfficerManager officerId={officer.id} onClose={()=>setManage(false)} />}
   </>;
