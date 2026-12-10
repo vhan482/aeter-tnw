@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { members, memberAliases, weeklyGearRatings, weeklyGrCorrections, memberChanges } from '../db/schema.js';
 
 type Middleware = (req: Request, res: Response, next: NextFunction) => void;
-type Officer = { id: string; role: 'GUILD_LEADER' | 'OFFICER' | 'CLERK' };
+import {canReview,type Role} from '../auth/roles.js';
+type Officer = { id: string; role: Role };
 import {memberStatuses,manilaDate,membershipTransition} from './membership.js';
 const statuses = z.enum(memberStatuses);
 const name = z.string().trim().min(1).max(128);
@@ -182,7 +183,7 @@ export function registerRosterRoutes(
 
   app.patch(base+'/:id/membership',guards.csrf,asyncHandler(async(req,res)=>{
     const officer=getOfficer(res);
-    if(officer.role==='CLERK'){res.status(403).json({error:'Officer access required'});return;}
+    if(!canReview(officer.role)){res.status(403).json({error:'Officer access required'});return;}
     const id=uuid.safeParse(req.params.id),body=z.object({version:z.number().int().min(1),status:statuses,effectiveOn:isoDate,reason:z.string().trim().min(5).max(1000),confirmed:z.literal(true)}).strict().safeParse(req.body);
     if(!id.success||!body.success||body.data.effectiveOn>manilaDate(new Date())){validation(res);return;}
     const {version,status,effectiveOn,reason}=body.data;
