@@ -5,6 +5,7 @@ import {TacticalAnnotation} from './TacticalAnnotations';
 import {TacticalPartyToken} from './TacticalPartyToken';
 import {TacticalFormationPanel} from './TacticalFormationPanel';
 import {TacticalStrategyPanel} from './TacticalStrategyPanel';
+import {TacticalBriefing} from './TacticalBriefing';
 import {blankStrategy,strategyKey,draftFromSaved,saveDraft,pointCount,type StrategyDraft,type StrategySummary,type OpenStrategy} from './lib/tactical-strategies';
 import {fieldParties,placeParty,hasTokenHistory,withoutPartyHistory,sameFormation,type Formation,type FormationSummary,type TacticalMember} from './lib/tactical-parties';
 import {COLORS,WIDTHS,MAX_ANNOTATIONS,MAX_LABEL,emptyHistory,commit,undo,redo,addPoint,translate,useful,labelText,annotationName,type Annotation,type DrawingTool,type History,type Ink,type InkWidth} from './lib/tactical-drawing';
@@ -15,6 +16,7 @@ type Drag={id:number;x:number;y:number;view:Viewport;width:number;height:number}
 type DrawingGesture={id:number;field:Battlefield;origin:Point;view:Viewport;annotation:Annotation;moving:boolean};
 const tools:ReadonlyArray<{id:DrawingTool;name:string}>=[{id:'select',name:'Select'},{id:'pan',name:'Pan'},{id:'pen',name:'Pen'},{id:'line',name:'Line'},{id:'arrow',name:'Arrow'},{id:'rectangle',name:'Rectangle'},{id:'ellipse',name:'Circle / zone'},{id:'text',name:'Text'},{id:'marker',name:'Marker'}];
 export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit:boolean;onDirtyChange?:(dirty:boolean)=>void;onExpired:()=>void;members:ReadonlyArray<TacticalMember>}){
+ const [briefing,setBriefing]=useState(false);
  const [strategyName,setStrategyName]=useState(''),[context,setContext]=useState('');
  const [saved,setSaved]=useState<{id:string;version:number;latestVersion:number}|null>(null),[sourceCurrent,setSourceCurrent]=useState(true);
  const [strategyItems,setStrategyItems]=useState<StrategySummary[]>([]),[strategyOffset,setStrategyOffset]=useState(0),[strategyMore,setStrategyMore]=useState(false),[strategyChosen,setStrategyChosen]=useState('');
@@ -256,8 +258,9 @@ export function TacticalBoard({canEdit,onDirtyChange,onExpired,members}:{canEdit
  }
  const center=boardPoint(v,{x:.5,y:.5});
  return <section className="tactical-board" aria-label="Battlefield tactical whiteboard">
-  <header className="phase-header"><span className="roster-eyebrow">GUILD COMMAND CENTER / STRATEGIC COMMAND</span><h1>Tactical Whiteboard</h1><p>Draw and annotate Main and Sub battlefield strategies.</p></header>
+  <header className="phase-header"><span className="roster-eyebrow">GUILD COMMAND CENTER / STRATEGIC COMMAND</span><h1>Tactical Whiteboard</h1><p>Draw and annotate Main and Sub battlefield strategies.</p><div className="tactical-toolbar"><button type="button" disabled={locked||busy!==null} onClick={()=>{cancelGesture();setBriefing(true);}}>Open commander briefing</button></div></header>
   <section className="roster-card"><TacticalStrategyPanel items={strategyItems} offset={strategyOffset} hasMore={strategyMore} chosen={strategyChosen} onChoose={setStrategyChosen} onList={offset=>void refreshStrategies(offset)} onOpen={(id,version)=>void openStrategy(id,version)} saved={saved} name={strategyName} context={context} onName={setStrategyName} onContext={setContext} onSave={copy=>void persistStrategy(copy)} onNew={newStrategy} dirty={dirty} busy={strategyBusy} locked={locked} canEdit={canEdit} sourceCurrent={usableSource} points={pointCount(payload)} error={strategyError} notice={strategyNotice}/></section>
+  {briefing&&<TacticalBriefing draft={payload} images={{MAIN:boards.MAIN.image,SUB:boards.SUB.image}} formation={plan} initialField={field} saved={saved} dirty={dirty} sourceCurrent={usableSource} canEdit={canEdit} onClose={()=>setBriefing(false)}/>}
   <section className="roster-card tactical-panel">
    <div className="roster-card-title"><div><h2>{map.label}</h2><p>Map {map.id} · {board.image?'Verified local map copy':'Neutral grid preview'}</p></div><span className="tactical-local">{dirty?'Unsaved changes':saved?'Saved revision '+saved.version:'Local draft'}</span></div>
    <div className="member-performance-tabs" role="group" aria-label="Battlefield"><button type="button" aria-pressed={field==='MAIN'} onClick={()=>switchField('MAIN')}>Main battlefield</button><button type="button" aria-pressed={field==='SUB'} onClick={()=>switchField('SUB')}>Sub battlefield</button></div>
