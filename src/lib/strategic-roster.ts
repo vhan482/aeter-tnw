@@ -27,3 +27,14 @@ export function cloneDraft(draft:Draft,people:Map<string,PlannerMember>,id:()=>s
 export function formationText(draft:Draft,people:Map<string,PlannerMember>){
  return [draft.name+' — '+draft.eventOn+' (Manila)',...(['MAIN','SUB','RESERVE'] as const).flatMap(field=>[fieldLabels[field],...draft.parties.filter(p=>p.field===field).map(p=>[p.raid?[p.raid,p.name].join(' / '):p.name,...p.memberIds.map(id=>{const m=people.get(id);return '  '+(m?.characterName??'Unknown member')+' — '+(m?.jobClass??'Class unknown')+(id===p.leaderId?' (Leader)':'');})].join('\n'))])].join('\n');
 }
+
+/** Reorder only within a party, including a full party. Leader and assignments remain unchanged. */
+export function reorderMember(draft:Draft,partyId:string,memberId:string,targetId:string,after=false):Draft{
+ const party=draft.parties.find(p=>p.id===partyId);
+ if(!party||!party.memberIds.includes(memberId)||!party.memberIds.includes(targetId)||memberId===targetId)return draft;
+ const order=party.memberIds.filter(id=>id!==memberId);
+ const index=order.indexOf(targetId)+(after?1:0);
+ order.splice(index,0,memberId);
+ if(order.every((id,i)=>id===party.memberIds[i]))return draft;
+ return {...draft,parties:draft.parties.map(p=>p.id===partyId?{...p,memberIds:order}:p)};
+}
