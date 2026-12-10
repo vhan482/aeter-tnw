@@ -42,7 +42,7 @@ const iconColors:Readonly<Record<string,string>>={
   "nightwatch": "#ca8b88"
 };
 const normalize=(s:string)=>s.trim().normalize('NFC').toLowerCase().replace(/[\s_-]+/gu,'');
-const aliases:Readonly<Record<string,string>>={swordsman:'swordman',magician:'mage'};
+const aliases:Readonly<Record<string,string>>={swordsman:'swordman',magician:'mage',gypsy:'dancer'};
 const familyFallback:Readonly<Record<string,string>>={flurrydancer:'#efb75d'};
 export type ClassVisual={accent:string;mark:string;iconPath:string|null};
 export function classVisual(job:string|null|undefined):ClassVisual{
