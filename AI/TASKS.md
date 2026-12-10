@@ -344,3 +344,7 @@ Owner approved INT-02B direction. Sequence: finish MW-UX-01/ORG-01C publication 
 - Verify Sub four-column maximum at desktop, 1–3 columns on smaller containers, Main layout unchanged.
 - Publish a clean saved formation: refresh source and version, preview Main/Sub/Reserve, all parties paginated without omissions, class colors/member order/leader/open slots, GR off/on and unknown handling, long Unicode names, PNG downloads and no private notes/attendance claims/game artwork. Dirty, stale, former-member and incomplete coverage gates; no automatic Discord post.
 - CI and browser acceptance pending. Existing ORG-02 publication/acceptance remains separate; do not infer deployment from officer screenshots.
+
+## Default tactical map acceptance
+
+Verify 30020 Main and 30021 Sub auto-load in editor and briefing after authorized private installation; hash mismatch/missing asset fallback, unknown ID 404, unauthenticated 401, no-store, neutral toggle/retry and local fallback. Verify reopening saved strategy retains positions and map selection does not dirty strategy. Export remains neutral. Install root-owned directory 0750 root:aeter and files 0640 root:aeter only after rights confirmation. No production installation yet.
