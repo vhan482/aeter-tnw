@@ -12,7 +12,10 @@ import {z} from 'zod';
 import {memberWorkbookImports as imports,memberSnapshotReviews as reviews,officerAccounts,members,memberAliases,memberChanges} from '../db/schema.js';
 import {actor,invalid,notFound,noStore,wrap,handleConstraint,type Guards} from '../ops/common.js';
 import {parseMemberWorkbook,applyResolution} from './workbook.js';
-import {planRegistrySync} from './snapshot-sync.js';
+import {planRegistrySync,missingRegistryProfiles} from './snapshot-sync.js';
+import {formerMember,manilaDate,memberStatuses,membershipTransition} from './membership.js';
+import {canReview} from '../auth/roles.js';
+import {reviewerOnly} from '../ops/common.js';
 import {MAX_WORKBOOK_BYTES} from '../league/workbook.js';
 const base='/api/management/roster-snapshots';
 const uuid=z.string().uuid();
@@ -67,6 +70,95 @@ export function registerMemberWorkbookRoutes(app:Express,pool:pg.Pool,guards:Gua
       });
       if(!outcome){res.status(409).json({error:'Latest snapshot or registry changed; refresh and review again'});return;}
       res.status(201).json(outcome);
+    }catch(e){if(!handleConstraint(e,res))throw e;}
+  }));
+  // Current registry reconciliation is intentionally separate from historical comparison review.
+  // Only an explicitly confirmed action against the latest effective snapshot can mutate membership.
+  const effectiveOrder=sql`coalesce(${imports.capturedAt},${imports.createdAt})`;
+  const profileFields={id:members.id,characterName:members.characterName,memberStatus:members.memberStatus,jobClass:members.jobClass,version:members.version,joinedOn:members.joinedOn};
+  app.get(base+'/registry-reconcile',wrap(async(_req,res)=>{
+    const [snapshot]=await db.select({...meta,rows:imports.rows}).from(imports).orderBy(desc(effectiveOrder),desc(imports.createdAt),desc(imports.id)).limit(1);
+    const profiles=await db.select(profileFields).from(members).orderBy(members.characterName).limit(1001);
+    const aliases=await db.select({memberId:memberAliases.memberId,alias:memberAliases.alias}).from(memberAliases).limit(10001);
+    const complete=profiles.length<=1000&&aliases.length<=10000;
+    const entries=snapshot&&complete?planRegistrySync(snapshot.rows,profiles,aliases):[];
+    const enrolled=snapshot&&complete?await db.select({memberId:memberChanges.memberId}).from(memberChanges).where(and(eq(memberChanges.action,'SNAPSHOT_IMPORT'),sql`${memberChanges.changes}->>'snapshotId' = ${snapshot.id}`)):[];
+    const newIds=new Set(enrolled.map(r=>r.memberId));
+    res.json({snapshot:snapshot?{id:snapshot.id,originalName:snapshot.originalName,capturedAt:snapshot.capturedAt,createdAt:snapshot.createdAt}:null,
+      canReview:canReview(actor(res).role),complete,
+      unmatched:entries.filter(e=>e.state==='new').map(e=>e.row),
+      review:entries.filter(e=>e.state==='review'||e.reason).map(e=>({player:e.row.player,reason:e.reason})),
+      missing:snapshot&&complete?missingRegistryProfiles(snapshot.rows,profiles,aliases):[],
+      archive:complete?profiles.filter(p=>formerMember(p.memberStatus)):[],
+      newNames:entries.filter(e=>e.memberId&&newIds.has(e.memberId)&&!e.reason).map(e=>e.row.player)});
+  }));
+  const reconcileAction=z.discriminatedUnion('kind',[
+    z.object({kind:z.literal('new'),player:z.string().min(1).max(128)}).strict(),
+    z.object({kind:z.literal('rename'),player:z.string().min(1).max(128),memberId:uuid,version:z.number().int().min(1)}).strict(),
+    z.object({kind:z.literal('left'),memberId:uuid,version:z.number().int().min(1),effectiveOn:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)}).strict()
+  ]);
+  app.post(base+'/registry-reconcile',guards.csrf,reviewerOnly,wrap(async(req,res)=>{
+    const b=z.object({snapshotId:uuid,confirmed:z.literal(true),action:reconcileAction}).strict().safeParse(req.body);
+    if(!b.success){invalid(res);return;}
+    const {snapshotId,action}=b.data;
+    if(action.kind==='left'){
+      const d=new Date(action.effectiveOn+'T00:00:00Z');
+      if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==action.effectiveOn||action.effectiveOn>manilaDate(new Date())){invalid(res);return;}
+    }
+    try{
+      const outcome=await db.transaction(async tx=>{
+        await tx.execute(sql`lock table member_workbook_imports in share mode`);
+        await tx.execute(sql`lock table members in share row exclusive mode`);
+        await tx.execute(sql`lock table member_aliases in share row exclusive mode`);
+        const [snapshot]=await tx.select({id:imports.id,rows:imports.rows,capturedAt:imports.capturedAt,createdAt:imports.createdAt}).from(imports).orderBy(desc(effectiveOrder),desc(imports.createdAt),desc(imports.id)).limit(1);
+        if(!snapshot||snapshot.id!==snapshotId)return {error:'A newer snapshot is available. Refresh and review again.'};
+        const profiles=await tx.select(profileFields).from(members).limit(1001);
+        const aliases=await tx.select({memberId:memberAliases.memberId,alias:memberAliases.alias}).from(memberAliases).limit(10001);
+        if(profiles.length>1000||aliases.length>10000)return {error:'Registry exceeds safe review limits.'};
+        const missing=missingRegistryProfiles(snapshot.rows,profiles,aliases);
+        const previous=action.kind==='new'?undefined:missing.find(p=>p.id===action.memberId&&p.version===action.version);
+        if(action.kind!=='new'&&(!previous||!memberStatuses.some(s=>s===previous.memberStatus)))return {error:'Member changed or is no longer missing. Refresh the review.'};
+        const incoming=action.kind==='left'?undefined:planRegistrySync(snapshot.rows,profiles,aliases).find(e=>e.state==='new'&&e.row.player===action.player)?.row;
+        if(action.kind!=='left'&&!incoming)return {error:'This name is no longer an unmatched new identity. Refresh the review.'};
+        if(action.kind==='left'&&previous){
+          const history=await tx.select({changes:memberChanges.changes}).from(memberChanges).where(and(eq(memberChanges.memberId,previous.id),eq(memberChanges.action,'MEMBERSHIP_CHANGED')));
+          const dates=history.flatMap(r=>{const e=membershipTransition(r.changes);return e?[e.effectiveOn]:[];});
+          if((previous.joinedOn&&action.effectiveOn<previous.joinedOn)||dates.some(d=>d>=action.effectiveOn))return {error:'Departure date must follow earlier membership changes and not precede the join date.'};
+        }
+        // Record a compatible decision for the immediate previous snapshot as well.
+        // Never change the raw workbook or overwrite a different officer decision.
+        const [baseline]=await tx.select({id:imports.id,rows:imports.rows}).from(imports).where(sql`${effectiveOrder} < ${(snapshot.capturedAt??snapshot.createdAt).toISOString()}::timestamptz`).orderBy(desc(effectiveOrder),desc(imports.createdAt),desc(imports.id)).limit(1);
+        const resolution={kind:action.kind,previous:previous?.characterName??null,current:incoming?.player??null};
+        let comparisonSaved=false;
+        if(baseline){
+          const [prior]=await tx.select({version:reviews.version,resolutions:reviews.resolutions}).from(reviews).where(and(eq(reviews.currentId,snapshot.id),eq(reviews.baselineId,baseline.id))).orderBy(desc(reviews.version)).limit(1);
+          const old=prior?.resolutions??[];
+          const overlaps=old.filter(r=>(resolution.previous!==null&&r.previous===resolution.previous)||(resolution.current!==null&&r.current===resolution.current));
+          const identical=overlaps.length===1&&overlaps[0].kind===resolution.kind&&overlaps[0].previous===resolution.previous&&overlaps[0].current===resolution.current;
+          if(overlaps.length&&!identical)return {error:'A different comparison decision already exists for this name. Review or undo that historical decision first.'};
+          if(identical)comparisonSaved=true;
+          else{
+            let next:ReturnType<typeof applyResolution>|null=null;
+            try{next=applyResolution(snapshot.rows,baseline.rows,old,resolution);}catch{/* Registry may have been missing from the preceding snapshot. */}
+            if(next){await tx.insert(reviews).values({currentId:snapshot.id,baselineId:baseline.id,version:(prior?.version??0)+1,resolutions:next,reviewedBy:actor(res).id});comparisonSaved=true;}
+          }
+        }
+        const officerId=actor(res).id;
+        if(action.kind==='new'&&incoming){
+          const [added]=await tx.insert(members).values({characterName:incoming.player,jobClass:incoming.job,guildRole:incoming.position,memberStatus:'ACTIVE'}).returning({id:members.id});
+          await tx.insert(memberChanges).values({memberId:added.id,actorId:officerId,action:'SNAPSHOT_IMPORT',changes:{snapshotId,sourceRow:incoming.row,characterName:incoming.player}});
+        }else if(action.kind==='rename'&&previous&&incoming){
+          await tx.update(members).set({characterName:incoming.player,updatedAt:new Date(),version:sql`${members.version}+1`}).where(eq(members.id,previous.id));
+          await tx.insert(memberAliases).values({memberId:previous.id,alias:previous.characterName}).onConflictDoNothing();
+          await tx.insert(memberChanges).values({memberId:previous.id,actorId:officerId,action:'UPDATED',changes:{snapshotId,sourceRow:incoming.row,characterName:{from:previous.characterName,to:incoming.player}}});
+        }else if(action.kind==='left'&&previous){
+          await tx.update(members).set({memberStatus:'LEFT',updatedAt:new Date(),version:sql`${members.version}+1`}).where(eq(members.id,previous.id));
+          await tx.insert(memberChanges).values({memberId:previous.id,actorId:officerId,action:'MEMBERSHIP_CHANGED',changes:{snapshotId,from:previous.memberStatus,to:'LEFT',effectiveOn:action.effectiveOn,reason:'Officer confirmed departure in Guild Dossier review'}});
+        }
+        return {applied:true,comparisonSaved};
+      });
+      if('error' in outcome){res.status(409).json({error:outcome.error});return;}
+      res.json(outcome);
     }catch(e){if(!handleConstraint(e,res))throw e;}
   }));
   app.get(base+'/:id',wrap(async(req,res)=>{
