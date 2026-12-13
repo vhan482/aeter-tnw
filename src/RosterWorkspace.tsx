@@ -6,6 +6,7 @@ import {ClassBadge,classAccent} from './ClassBadge';
 import {StrategicRoster} from './StrategicRoster';
 import {TacticalBoard} from './TacticalBoard';
 import { MirrorWorldView } from './MirrorWorldWorkspace';
+import {DuplicateEnrollmentReview} from './DuplicateEnrollmentReview';
 import {RegistrySnapshotSync,type RegistrySyncPlan} from './RegistrySnapshotSync';
 import {RegistryClassComposition} from './RegistryClassComposition';
 import {knownGearScore} from './lib/member-export';
@@ -108,6 +109,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
   const [approval,setApproval]=useState(false);
   const [syncPlan,setSyncPlan]=useState<RegistrySyncPlan|null>(null);
   const [syncRefresh,setSyncRefresh]=useState(0);
+  const [duplicateOriginal,setDuplicateOriginal]=useState<string|null>(null);
   const [whaleNames,setWhaleNames]=useState<Set<string>>(new Set());
   const [whaleReady,setWhaleReady]=useState(false),[whaleBusy,setWhaleBusy]=useState(false),[whaleError,setWhaleError]=useState(''),[whaleVersion,setWhaleVersion]=useState(0),[whaleReload,setWhaleReload]=useState(0);
   const isWhale=(m:Member)=>whaleNames.has(m.characterName.trim().normalize('NFC'));
@@ -129,6 +131,8 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
   }
   const observations=useMemo(()=>new Map((syncPlan?.entries??[]).filter(r=>r.state==='matched'&&r.memberId).map(r=>[r.memberId!,r.row])),[syncPlan]);
   const membershipCandidates=syncPlan?.snapshot?members.filter(m=>isFormer(m.memberStatus)?observations.has(m.id):!observations.has(m.id)):[];
+  const mergeOriginal=membershipCandidates.find(m=>m.id===duplicateOriginal&&!isFormer(m.memberStatus));
+  const mergeCandidates=members.filter(m=>m.memberStatus==='ACTIVE'&&syncPlan?.entries.some(e=>e.memberId===m.id&&e.state==='matched'&&!e.reason));
   const selected=members.find(m=>m.id===selectedId)||null;
   const filtered=useMemo(()=>filterRegistry(members,observations,whaleReady?filters:{...filters,whale:''},whaleNames),[members,observations,filters,whaleNames,whaleReady]);
   const filterOptions=useMemo(()=>({job:registryOptions(members,observations,'job'),role:registryOptions(members,observations,'role'),position:registryOptions(members,observations,'position')}),[members,observations]);
@@ -266,7 +270,7 @@ export default function RosterWorkspace({officer,onSignOut,onManageOfficers,onCh
       <div hidden={!!selected||adding||editing}>
       <RegistryClassComposition members={members} observations={observations} total={total} loading={loading} snapshotAvailable={!!syncPlan?.snapshot} selectedClass={filters.status==='ACTIVE'?filters.job:null} onClass={key=>{setFilters({...emptyRegistryFilters,status:'ACTIVE',job:key});setRegistryPage(0);}}/>
       <RegistrySnapshotSync onExpired={onExpired} onPlan={setSyncPlan} onSynced={()=>loadMembers()} refreshToken={syncRefresh}/>
-      {syncPlan?.snapshot&&membershipCandidates.length>0&&<details className="roster-card officer-secondary"><summary>Review possible membership changes ({membershipCandidates.length})</summary><p className="roster-note">Compare the latest Dossier with the registry. A missing exact match does not prove departure; the source may be partial or the player may have renamed. A former member appearing in a snapshot does not prove rejoining. Review evidence and record confirmed changes on the member profile.</p><div className="roster-table-wrap"><table><thead><tr><th>Player</th><th>Current status</th><th>Snapshot observation</th><th></th></tr></thead><tbody>{membershipCandidates.map(m=><tr key={m.id}><td>{m.characterName}</td><td>{labels[m.memberStatus]}</td><td>{observations.has(m.id)?'Present in latest snapshot':'No exact registry match in latest snapshot'}</td><td><button type="button" onClick={()=>{setSelectedId(m.id);setAdding(false);setEditing(false);setProfileTab('overview');}}>Review profile</button></td></tr>)}</tbody></table></div></details>}
+      {syncPlan?.snapshot&&membershipCandidates.length>0&&<details className="roster-card officer-secondary"><summary>Review possible membership changes ({membershipCandidates.length})</summary><p className="roster-note">Compare the latest Dossier with the registry. A missing exact match does not prove departure; the source may be partial or the player may have renamed. A former member appearing in a snapshot does not prove rejoining. For a renamed character that was already enrolled, use Changed name / merge. Otherwise review the profile for confirmed membership changes.</p><div className="roster-table-wrap"><table><thead><tr><th>Player</th><th>Current status</th><th>Snapshot observation</th><th></th></tr></thead><tbody>{membershipCandidates.map(m=><tr key={m.id}><td>{m.characterName}</td><td>{labels[m.memberStatus]}</td><td>{observations.has(m.id)?'Present in latest snapshot':'No exact registry match in latest snapshot'}</td><td><button type="button" onClick={()=>{setSelectedId(m.id);setAdding(false);setEditing(false);setProfileTab('overview');}}>Review profile</button>{officer.role==='GUILD_LEADER'&&!isFormer(m.memberStatus)&&<button type="button" disabled={busy} onClick={()=>setDuplicateOriginal(m.id)}>Changed name / merge</button>}</td></tr>)}</tbody></table></div>{mergeOriginal&&syncPlan.snapshot&&<DuplicateEnrollmentReview key={mergeOriginal.id+':'+syncPlan.snapshot.id} original={mergeOriginal} candidates={mergeCandidates} snapshotId={syncPlan.snapshot.id} onExpired={onExpired} onClose={()=>setDuplicateOriginal(null)} onApplied={async()=>{await loadMembers();setMessage('Duplicate enrollment corrected. Original member history and assignments retained.');}}/>}</details>}
       </div>
       <div className="roster-layout registry-wide">
         <section className="roster-card roster-registry" hidden={!!selected||adding||editing}>

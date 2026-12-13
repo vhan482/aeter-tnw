@@ -8,9 +8,10 @@ import { members, memberAliases, weeklyGearRatings, weeklyGrCorrections, memberC
 type Middleware = (req: Request, res: Response, next: NextFunction) => void;
 import {canReview,type Role} from '../auth/roles.js';
 type Officer = { id: string; role: Role };
+import {isRetiredDuplicate,retiredPrefix} from './duplicate-enrollment.js';
 import {memberStatuses,manilaDate,membershipTransition} from './membership.js';
 const statuses = z.enum(memberStatuses);
-const name = z.string().trim().min(1).max(128);
+const name = z.string().trim().min(1).max(128).refine(value=>!value.startsWith(retiredPrefix),{message:'Reserved retired identity name'});
 const optionalText = (max: number) => z.string().trim().max(max).nullable();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const date = new Date(value + 'T00:00:00Z');
@@ -145,7 +146,7 @@ export function registerRosterRoutes(
       const updated = await db.transaction(async tx => {
         const existing = (await tx.select().from(members).where(eq(members.id, id.data)).limit(1))[0];
         if (!existing) return { missing: true as const };
-        if (existing.version !== version) return { conflict: true as const };
+        if (existing.version !== version||isRetiredDuplicate(existing)) return { conflict: true as const };
         if(updates.memberStatus!==undefined&&updates.memberStatus!==existing.memberStatus)return {membership: true as const};
         const previousName = existing.characterName;
         const changed = (await tx.update(members).set({
@@ -190,7 +191,7 @@ export function registerRosterRoutes(
     const outcome=await db.transaction(async tx=>{
       const [before]=await tx.select().from(members).where(eq(members.id,id.data)).for('update');
       if(!before)return 'missing' as const;
-      if(before.version!==version)return 'conflict' as const;
+      if(before.version!==version||isRetiredDuplicate(before))return 'conflict' as const;
       if((before.memberStatus==='REMOVED'||status==='REMOVED')&&officer.role!=='GUILD_LEADER')return 'forbidden' as const;
       if(!memberStatuses.some(value=>value===before.memberStatus))return 'invalid' as const;
       const history=await tx.select({changes:memberChanges.changes}).from(memberChanges).where(and(eq(memberChanges.memberId,id.data),eq(memberChanges.action,'MEMBERSHIP_CHANGED')));
@@ -213,8 +214,9 @@ export function registerRosterRoutes(
   app.post(base + '/:id/weekly-gr', guards.csrf, asyncHandler(async (req, res) => {
     const id = uuid.safeParse(req.params.id), parsed = grBody.safeParse(req.body);
     if (!id.success || !parsed.success) { validation(res); return; }
-    const exists = await db.select({ id: members.id }).from(members).where(eq(members.id, id.data)).limit(1);
+    const exists = await db.select({ id: members.id,characterName:members.characterName,memberStatus:members.memberStatus }).from(members).where(eq(members.id, id.data)).limit(1);
     if (!exists.length) { res.status(404).json({ error: 'Member not found' }); return; }
+    if(isRetiredDuplicate(exists[0])){conflict(res);return;}
     const item = parsed.data;
     try {
       const rows = await db.insert(weeklyGearRatings).values({

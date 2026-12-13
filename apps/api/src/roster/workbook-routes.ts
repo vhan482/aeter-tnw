@@ -12,6 +12,7 @@ import {z} from 'zod';
 import {memberWorkbookImports as imports,memberSnapshotReviews as reviews,officerAccounts,members,memberAliases,memberChanges} from '../db/schema.js';
 import {actor,invalid,notFound,noStore,wrap,handleConstraint,type Guards} from '../ops/common.js';
 import {parseMemberWorkbook,applyResolution} from './workbook.js';
+import {registerDuplicateEnrollmentRoute} from './duplicate-enrollment.js';
 import {planRegistrySync,missingRegistryProfiles} from './snapshot-sync.js';
 import {formerMember,manilaDate,memberStatuses,membershipTransition} from './membership.js';
 import {canReview} from '../auth/roles.js';
@@ -161,6 +162,7 @@ export function registerMemberWorkbookRoutes(app:Express,pool:pg.Pool,guards:Gua
       res.json(outcome);
     }catch(e){if(!handleConstraint(e,res))throw e;}
   }));
+  registerDuplicateEnrollmentRoute(app,pool,guards);
   app.get(base+'/:id',wrap(async(req,res)=>{
     const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
     const [record]=await db.select({...meta,rows:imports.rows,uploader:officerAccounts.displayName}).from(imports).leftJoin(officerAccounts,eq(imports.uploadedBy,officerAccounts.id)).where(eq(imports.id,id.data)).limit(1);

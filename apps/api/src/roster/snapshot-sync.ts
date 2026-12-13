@@ -15,6 +15,7 @@ export function planRegistrySync(rows:MemberExportRow[],profiles:Profile[],alias
     const k=folded(row.player),current=names.get(k)??new Set<string>(),historic=aliasNames.get(k)??new Set<string>();
     const candidates=new Set([...current,...historic]);
     const review=(reason:string):SyncRow=>({row,state:'review',memberId:null,reason});
+    if(row.player.startsWith('[Merged duplicate] '))return review('Reserved retired identity name');
     if(counts.get(k)!>1)return review('Multiple names collide under registry name matching');
     if(candidates.size>1)return review('Ambiguous registry name or alias');
     if(candidates.size===1){
