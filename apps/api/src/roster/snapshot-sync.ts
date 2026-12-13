@@ -26,3 +26,11 @@ export function planRegistrySync(rows:MemberExportRow[],profiles:Profile[],alias
     return {row,state:'new',memberId:null,reason:null};
   });
 }
+
+/** Exclude every profile with a plausible current name or alias match, even if
+ * the row itself requires review. Absence is only a review candidate. */
+export function missingRegistryProfiles<T extends Profile>(rows:MemberExportRow[],profiles:T[],aliases:Alias[]):T[]{
+ const observed=new Set(rows.map(r=>folded(r.player)));
+ const aliasMatches=new Set(aliases.filter(a=>observed.has(folded(a.alias))).map(a=>a.memberId));
+ return profiles.filter(p=>!formerMember(p.memberStatus)&&!observed.has(folded(p.characterName))&&!aliasMatches.has(p.id));
+}

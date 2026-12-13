@@ -1,7 +1,8 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {readMemberWorkbook,compareMemberSnapshots,knownGearScore,type MemberExportRow,type Resolution,type ResolutionChange} from './lib/member-export';
 import {DossierOverview} from './DossierOverview';
 import {MemberChangeReview} from './MemberChangeReview';
+import {CurrentMemberReview} from './CurrentMemberReview';
 import './member-growth.css';
 import {ClassBadge,classAccent} from './ClassBadge';
 type Meta={id:string;originalName:string;rowCount:number;createdAt:string;capturedAt:string|null;notes:string|null;uploader:string|null};
@@ -19,6 +20,8 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
   const [current,setCurrent]=useState<Snapshot|null>(null),[baseline,setBaseline]=useState<Snapshot|null>(null);
   const [query,setQuery]=useState(''),[job,setJob]=useState(''),[sort,setSort]=useState('gear'),[page,setPage]=useState(0);
   const [status,setStatus]=useState('all');
+  const [newMarks,setNewMarks]=useState<{snapshotId:string|null;names:string[]}>({snapshotId:null,names:[]});
+  const markNew=useCallback((snapshotId:string|null,names:string[])=>setNewMarks({snapshotId,names}),[]);
   const [reviewState,setReviewState]=useState<{key:string;version:number;resolutions:Resolution[];ready:boolean}>({key:'',version:0,resolutions:[],ready:false});
   const [reviewReload,setReviewReload]=useState(0),[reviewError,setReviewError]=useState('');
   const pairKey=current&&baseline&&current.id!==baseline.id?current.id+'/comparisons/'+baseline.id:'';
@@ -77,7 +80,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
       data.append('context',JSON.stringify({capturedAt:captured?new Date(captured+':00+08:00').toISOString():null,notes}));
       const {snapshot}=await call<{snapshot:Meta}>('',{method:'POST',body:data});
       setFile(null);setPreview([]);setReviewed(false);setCaptured('');setNotes('');setImportOpen(false);setBaseline(null);setOffset(0);setVersion(v=>v+1);
-      setMessage('Snapshot saved. Original file and upload time retained. Open Member Registry to review enrollment.');
+      setMessage('Snapshot saved. Review current membership below to confirm new names, name changes or departures.');
       const result=await call<{snapshot:Snapshot}>('/'+snapshot.id);setCurrent(result.snapshot);setPage(0);setJob('');
     }catch(e){setError(e instanceof Error?e.message:'Unable to save snapshot');}
     finally{setBusy(false);}
@@ -98,6 +101,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
     <header className="roster-top"><div><span className="roster-eyebrow">GUILD COMMAND CENTER / GROWTH</span><h1>Guild Dossier</h1><p>Review guild strength and compare member Gear Rating over time.</p></div></header>
     {error&&<p className="roster-error" role="alert">{error}</p>}{message&&<p className="roster-success" role="status">{message}</p>}
     <DossierOverview onExpired={onExpired} version={version} onOpen={id=>{if(!busy)void open(id);}} onInitial={id=>{if(!busy&&!autoOpened.current)void open(id);}}/>
+    <CurrentMemberReview onExpired={onExpired} refreshToken={version} onNewNames={markNew} onApplied={()=>{setVersion(v=>v+1);setReviewReload(v=>v+1);}}/>
     {current&&<section className="roster-card">
       <h2>Member growth comparison</h2><p>Selected roster: {date(current.capturedAt??current.createdAt)} (Manila)</p>
       <details><summary>Selected snapshot details</summary><p>{current.originalName} · uploaded {date(current.createdAt)}{current.capturedAt?' · captured '+date(current.capturedAt):''}</p>{current.notes&&<p>{current.notes}</p>}<a href={root+'/'+current.id+'/file'}>Download original file</a></details>
@@ -111,7 +115,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
       {pairKey&&!reviewReady&&<p className="roster-note">Membership decisions unavailable until loaded. Comparisons below use exact names only.</p>}
       {reviewReady&&chronological&&<MemberChangeReview key={pairKey} current={rows} baseline={baseline.rows} resolutions={reviewState.resolutions} disabled={busy} onChange={change=>void resolve(change)}/>}</>}
       <p className="roster-note">Exact names and confirmed name changes only. Zero or missing Gear Score is unknown for growth; source values remain unchanged. Missing players are not treated as having left the guild until confirmed.</p>
-      <div className="roster-table-wrap"><table><thead><tr><th>Player</th><th>Class</th><th>Level</th><th>Gear Score</th>{baseline&&<><th>Baseline GR</th><th>Change</th><th>Change %</th></>}<th>Weekly</th><th>Weekly Contribution</th><th>Total Contribution</th></tr></thead><tbody>{filtered.slice(currentPage*25,(currentPage+1)*25).map(r=><tr key={r.player}><td><strong>{r.player}</strong>{baseline&&<small>{r.status==='renamed'?'Name changed from '+r.previous?.player:r.status==='new'?'New member':r.status==='left'?'Left guild':r.status==='continuing'?'Continuing':'Needs review'}</small>}{baseline&&!r.current&&<small>Not recorded in selected snapshot</small>}{baseline&&r.current&&!r.previous&&<small>Not recorded in baseline</small>}</td><td><span className="dossier-class-label" style={classAccent(r.current?.job??r.previous?.job)}><ClassBadge job={r.current?.job??r.previous?.job}/><span>{r.current?.job??r.previous?.job??'—'}</span></span></td><td>{fmt(r.current?.level)}</td><td>{fmt(knownGearScore(r.current))}</td>{baseline&&<><td>{fmt(knownGearScore(r.previous))}</td><td className={r.delta===null?'':r.delta>0?'growth-positive':r.delta<0?'growth-negative':''}>{signed(r.delta)}</td><td>{r.percent===null?'—':(r.percent>0?'+':'')+r.percent.toFixed(2)+'%'}</td></>}<td>{fmt(r.current?.weekly)}</td><td>{fmt(r.current?.weeklyContribution)}</td><td>{fmt(r.current?.totalContribution)}</td></tr>)}</tbody></table></div>
+      <div className="roster-table-wrap"><table><thead><tr><th>Player</th><th>Class</th><th>Level</th><th>Gear Score</th>{baseline&&<><th>Baseline GR</th><th>Change</th><th>Change %</th></>}<th>Weekly</th><th>Weekly Contribution</th><th>Total Contribution</th></tr></thead><tbody>{filtered.slice(currentPage*25,(currentPage+1)*25).map(r=><tr key={r.player}><td><strong>{r.player}</strong>{current.id===newMarks.snapshotId&&newMarks.names.includes(r.player)&&<small className="growth-positive">NEW MEMBER</small>}{baseline&&<small>{r.status==='renamed'?'Name changed from '+r.previous?.player:r.status==='new'?'New member':r.status==='left'?'Left guild':r.status==='continuing'?'Continuing':'Needs review'}</small>}{baseline&&!r.current&&<small>Not recorded in selected snapshot</small>}{baseline&&r.current&&!r.previous&&<small>Not recorded in baseline</small>}</td><td><span className="dossier-class-label" style={classAccent(r.current?.job??r.previous?.job)}><ClassBadge job={r.current?.job??r.previous?.job}/><span>{r.current?.job??r.previous?.job??'—'}</span></span></td><td>{fmt(r.current?.level)}</td><td>{fmt(knownGearScore(r.current))}</td>{baseline&&<><td>{fmt(knownGearScore(r.previous))}</td><td className={r.delta===null?'':r.delta>0?'growth-positive':r.delta<0?'growth-negative':''}>{signed(r.delta)}</td><td>{r.percent===null?'—':(r.percent>0?'+':'')+r.percent.toFixed(2)+'%'}</td></>}<td>{fmt(r.current?.weekly)}</td><td>{fmt(r.current?.weeklyContribution)}</td><td>{fmt(r.current?.totalContribution)}</td></tr>)}</tbody></table></div>
       <div className="roster-row-actions"><button disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Previous</button><span>{filtered.length?currentPage*25+1:0}–{Math.min(filtered.length,(currentPage+1)*25)} of {filtered.length}</span><button disabled={(currentPage+1)*25>=filtered.length} onClick={()=>setPage(currentPage+1)}>Next</button></div>
     </section>}
     <details className="roster-card officer-secondary"><summary>Saved roster snapshots</summary><p className="roster-note">Open a snapshot, then choose an earlier snapshot as the comparison baseline. Upload times are always recorded; capture times are optional.</p>
@@ -120,7 +124,7 @@ export function MemberGrowthView({onExpired}:{onExpired:()=>void}){
       <div className="roster-row-actions"><button disabled={busy||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-50))}>Previous</button><button disabled={busy||!more} onClick={()=>setOffset(v=>v+50)}>Next</button><button disabled={busy} onClick={()=>setVersion(v=>v+1)}>Refresh</button></div>
     </details>
     <section className="roster-card"><div className="roster-card-title"><div><h2>Record a roster snapshot</h2><p>Save the latest in-game roster to track guild growth.</p></div><button type="button" className="roster-primary" disabled={busy} aria-expanded={importOpen} onClick={()=>{if(importOpen&&file&&!window.confirm('Discard this unsaved snapshot preview?'))return;if(importOpen){setFile(null);setPreview([]);setReviewed(false);}setImportOpen(v=>!v);}}>{importOpen?'Close import':'+ Import roster snapshot'}</button></div>
-      {importOpen&&<><details><summary>File format help</summary><p className="roster-note">CSV with native headers or XLSX with one Members worksheet, up to 2 MiB. Online Status is ignored. Verified weekly GR is unchanged.</p></details><p className="roster-note">After saving, review new members in Member Registry.</p>
+      {importOpen&&<><details><summary>File format help</summary><p className="roster-note">CSV with native headers or XLSX with one Members worksheet, up to 2 MiB. Online Status is ignored. Verified weekly GR is unchanged.</p></details><p className="roster-note">After saving, review new names and missing members in Review current membership above.</p>
       <label className="roster-field">CSV or Excel file<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void load(f);}}/></label>
       {file&&<><p>{file.name} · {preview.length} recorded members</p><div className="member-growth-controls">
         <label className="roster-field">Captured date & time (Manila, optional)<input type="datetime-local" value={captured} disabled={busy} onChange={e=>{setCaptured(e.target.value);setReviewed(false);}}/></label>
