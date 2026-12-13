@@ -9,6 +9,7 @@ import {officerAccounts,officerSessions,officerAudit,rosterPlans,rosterPlanHisto
 import {createApp} from './app.js';
 import {loadConfig} from './config.js';
 import {hashPassword} from './auth/password.js';
+import {scopeAllowsPlan,type PlanInput} from './planner/validation.js';
 import {canEditRoster,canReview,isRole,rosterEditorAllowed} from './auth/roles.js';
 
 const base='/api/management/roster-plans',id='00000000-0000-4000-8000-000000000001';
@@ -21,6 +22,19 @@ test('roster editor permissions are explicit and deny unknown or neighboring rou
  assert.equal(rosterEditorAllowed('POST',base),true);assert.equal(rosterEditorAllowed('PUT',base+'/'+id),true);
  for(const path of [base+'-private',base+'/'+id+'/history',base+'/member-pool/extra',base+'/%2e%2e/members',base+'/../members','/api/management/members','/api/management/league','/api/management/mirror-world','/api/management/tactical-strategies','/api/management/battlefield-maps/30020','/api/management/job-icons/../secret','/api/management/future-module'])assert.equal(rosterEditorAllowed('GET',path),false,path);
  for(const method of ['DELETE','PATCH','POST','HEAD'])assert.equal(rosterEditorAllowed(method,base+'/'+id),false,method);
+});
+
+test('battlefield scope preserves shared metadata, protected assignments and order',()=>{
+ const party=(field:'MAIN'|'SUB'|'RESERVE')=>({id:randomUUID(),name:field,field,raid:null,capacity:5,leaderId:null,memberIds:[randomUUID()]});
+ const before:PlanInput={name:'Shared',eventOn:'2026-12-13',mainCapacity:60,subCapacity:90,parties:[party('MAIN'),party('SUB'),party('RESERVE')]};
+ const after=structuredClone(before);after.parties[1].memberIds.push(randomUUID());
+ assert.equal(scopeAllowsPlan('SUB',before,after),true);
+ assert.equal(scopeAllowsPlan('MAIN',before,after),false);
+ assert.equal(scopeAllowsPlan('SUB',null,after),false);
+ assert.equal(scopeAllowsPlan('ALL',null,after),true);
+ for(const change of [(p:PlanInput)=>{p.name='Changed';},(p:PlanInput)=>{p.mainCapacity++;},(p:PlanInput)=>{p.parties[0].memberIds=[];},(p:PlanInput)=>{p.parties[2].name='Changed';},(p:PlanInput)=>{p.parties[0].field='SUB';},(p:PlanInput)=>{p.parties.reverse();}]){
+   const modified=structuredClone(before);change(modified);assert.equal(scopeAllowsPlan('SUB',before,modified),false);
+ }
 });
 
 const url=process.env.AUTH_TEST_DATABASE_URL;
@@ -57,6 +71,26 @@ test('leader provisions roster editor; authenticated writes limited to formation
   await editor.post('/api/management/members').set('Origin',origin).send({}).expect(403);
   await editor.post('/api/officers').set('Origin',origin).send({username:'bad-'+tag,displayName:'Fixture',role:'OFFICER'}).expect(403);
   await leader.get('/api/management/members').expect(200);
+  const access={role:'ROSTER_EDITOR',rosterScope:'SUB',expectedRole:'ROSTER_EDITOR',expectedRosterScope:'ALL'};
+  await editor.put('/api/officers/'+editorId+'/access').set('Origin',origin).send(access).expect(403);
+  await leader.put('/api/officers/'+editorId+'/access').send(access).expect(403);
+  await leader.put('/api/officers/'+editorId+'/access').set('Origin',origin).send(access).expect(204);
+  await leader.put('/api/officers/'+editorId+'/access').set('Origin',origin).send(access).expect(409);
+  await editor.get(base).expect(401);
+  const scoped=await editor.post('/api/auth/login').set('Origin',origin).send({username:editorName,password:nextPassword}).expect(200);
+  assert.equal(scoped.body.officer.rosterScope,'SUB');
+  await editor.post(base).set('Origin',origin).send(input).expect(403);
+  await editor.get(base+'/'+planId).expect(200);
+  const main={id:randomUUID(),name:'Main',field:'MAIN',raid:null,capacity:5,memberIds:[],leaderId:null};
+  const sub={...main,id:randomUUID(),name:'Sub',field:'SUB'};
+  const reserve={...main,id:randomUUID(),name:'Reserve',field:'RESERVE'};
+  const shared={...input,name:'Fixture edited',parties:[main,sub,reserve]};
+  await leader.put(base+'/'+planId).set('Origin',origin).send({...shared,version:2}).expect(200);
+  await editor.put(base+'/'+planId).set('Origin',origin).send({...shared,version:3,parties:[{...main,name:'Unauthorized'},sub,reserve]}).expect(403);
+  await editor.put(base+'/'+planId).set('Origin',origin).send({...shared,version:3,parties:[main,sub]}).expect(403);
+  await editor.put(base+'/'+planId).set('Origin',origin).send({...shared,version:3,name:'Unauthorized'}).expect(403);
+  await editor.put(base+'/'+planId).set('Origin',origin).send({...shared,version:3,parties:[main,{...sub,name:'Sub changed'},reserve]}).expect(200);
+  await editor.put(base+'/'+planId).set('Origin',origin).send({...shared,version:3}).expect(409);
   await leader.post('/api/officers/'+editorId+'/disable').set('Origin',origin).expect(204);
   await editor.get(base).expect(401);
  }finally{

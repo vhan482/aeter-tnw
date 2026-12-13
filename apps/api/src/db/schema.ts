@@ -42,6 +42,7 @@ export const officerAccounts = pgTable('officer_accounts', {
   displayName: varchar('display_name', { length: 80 }).notNull(),
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
   role: varchar('role', { length: 24 }).notNull(), // GUILD_LEADER | OFFICER | CLERK | ROSTER_EDITOR
+  rosterScope: varchar('roster_scope', { length: 8 }).notNull().default('ALL'),
   active: boolean('active').notNull().default(true),
   mustChangePassword: boolean('must_change_password').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

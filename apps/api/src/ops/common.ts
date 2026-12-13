@@ -1,8 +1,8 @@
 import type { Request, Response, NextFunction } from 'express';
-import {canReview,canEditRoster,type Role} from '../auth/roles.js';
+import {canReview,canEditRoster,type Role,type RosterScope} from '../auth/roles.js';
 export type Middleware = (req: Request, res: Response, next: NextFunction) => void;
 export type Guards = { authenticate: Middleware; ready: Middleware; csrf: Middleware };
-export type Officer = { id: string; role: Role };
+export type Officer = { id: string; role: Role; rosterScope:RosterScope };
 export function actor(res: Response): Officer { return res.locals.officer as Officer; }
 export const reviewerOnly: Middleware = (_req, res, next) => {
   if (!canReview(actor(res).role)) { res.status(403).json({ error: 'Officer review access required' }); return; }

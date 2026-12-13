@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {Draft,Field,PlannerMember} from './lib/strategic-roster';
 import {fieldLabels} from './lib/strategic-roster';
 import {publicationPages,publicationFilename,renderPublication} from './lib/roster-publication';
-type Props={draft:Draft;version:number;people:Map<string,PlannerMember>;initialField:Field;grSource:string;onClose:()=>void};
+type Props={draft:Draft;version:number;people:Map<string,PlannerMember>;initialField:Field;allowedField?:Field;grSource:string;onClose:()=>void};
 export function RosterPublication(p:Props){
  const dialog=useRef<HTMLDialogElement>(null),canvas=useRef<HTMLCanvasElement>(null),active=useRef(false);
  const [field,setField]=useState(p.initialField),[page,setPage]=useState(0),[includeGr,setIncludeGr]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -25,7 +25,7 @@ export function RosterPublication(p:Props){
  }
  return <dialog ref={dialog} className="sr-publication" aria-labelledby="sr-publication-heading" onCancel={e=>{e.preventDefault();if(!busy)p.onClose();}}>
   <header><div><small>AETERNUM / ROSTER PUBLICATION</small><h2 id="sr-publication-heading">Review roster image</h2><p>{p.draft.name} · saved revision {p.version} · {p.draft.eventOn} (Manila)</p></div><button type="button" disabled={busy} onClick={p.onClose}>Close</button></header>
-  <div className="sr-view-controls" role="group" aria-label="Publication battlefield">{(['MAIN','SUB','RESERVE'] as const).map(f=><button type="button" key={f} disabled={busy} aria-pressed={field===f} onClick={()=>{if(field!==f||page!==0){setField(f);setPage(0);setReady(false);}}}>{fieldLabels[f]}</button>)}<label><input type="checkbox" checked={includeGr} disabled={busy} onChange={e=>{setReady(false);setIncludeGr(e.target.checked);}}/> Include GR</label></div>
+  <div className="sr-view-controls" role="group" aria-label="Publication battlefield">{(['MAIN','SUB','RESERVE'] as const).filter(f=>!p.allowedField||f===p.allowedField).map(f=><button type="button" key={f} disabled={busy} aria-pressed={field===f} onClick={()=>{if(field!==f||page!==0){setField(f);setPage(0);setReady(false);}}}>{fieldLabels[f]}</button>)}<label><input type="checkbox" checked={includeGr} disabled={busy} onChange={e=>{setReady(false);setIncludeGr(e.target.checked);}}/> Include GR</label></div>
   <div className="sr-view-controls"><button type="button" disabled={busy||page===0} onClick={()=>{setReady(false);setPage(n=>n-1);}}>Previous page</button><span>Page {selected.page} / {selected.total}</span><button type="button" disabled={busy||page+1>=pages.length} onClick={()=>{setReady(false);setPage(n=>n+1);}}>Next page</button><button type="button" disabled={busy||!ready} onClick={()=>void download()}>Download PNG</button></div>
   <p>Download each page you need. This is a planned lineup, not attendance confirmation. GR is optional and sourced from the loaded Dossier snapshot. No game icons, private notes or combat metrics are exported. Nothing is posted to Discord automatically.</p>
   {error&&<p role="alert" className="roster-error">{error}</p>}
