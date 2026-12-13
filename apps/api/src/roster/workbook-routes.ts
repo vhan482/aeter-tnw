@@ -110,7 +110,6 @@ export function registerMemberWorkbookRoutes(app:Express,pool:pg.Pool,guards:Gua
         await tx.execute(sql`lock table member_workbook_imports in share mode`);
         await tx.execute(sql`lock table members in share row exclusive mode`);
         await tx.execute(sql`lock table member_aliases in share row exclusive mode`);
-        await tx.execute(sql`lock table member_snapshot_reviews in share row exclusive mode`);
         const [snapshot]=await tx.select({id:imports.id,rows:imports.rows,capturedAt:imports.capturedAt,createdAt:imports.createdAt}).from(imports).orderBy(desc(effectiveOrder),desc(imports.createdAt),desc(imports.id)).limit(1);
         if(!snapshot||snapshot.id!==snapshotId)return {error:'A newer snapshot is available. Refresh and review again.'};
         const profiles=await tx.select(profileFields).from(members).limit(1001);
