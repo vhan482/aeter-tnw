@@ -10,7 +10,7 @@ import {planRegistrySync} from '../roster/snapshot-sync.js';
 import {workbookPlannerStats,screenshotPlannerStats,type FieldStats} from './league-intelligence.js';
 import type {LeagueTabRow} from '../league/metrics.js';
 import {estimateCharacterPower} from '../mirror/damage.js';
-import {planInput,planIssues,isCurrentMember,scopeAllowsPlan,type PlanInput} from './validation.js';
+import {fields,planInput,planIssues,isCurrentMember,scopeAllowsPlan,type PlanInput} from './validation.js';
 import {canEditRoster,isRole,isRosterScope,validRosterScope} from '../auth/roles.js';
 
 const base='/api/management/roster-plans',uuid=z.string().uuid();
@@ -65,7 +65,7 @@ export function registerPlannerRoutes(app:Express,pool:pg.Pool,guards:Guards){
  async function formation(reader:Reader,plan:typeof rosterPlans.$inferSelect){
    const parties=await reader.select().from(rosterParties).where(eq(rosterParties.planId,plan.id)).orderBy(asc(rosterParties.ordinal));
    const rows=await reader.select().from(rosterAssignments).where(eq(rosterAssignments.planId,plan.id)).orderBy(asc(rosterAssignments.ordinal));
-   return {...plan,parties:parties.map(p=>({id:p.id,name:p.name,field:p.field,raid:p.raid,capacity:p.capacity,leaderId:p.leaderId,memberIds:rows.filter(r=>r.partyId===p.id).map(r=>r.memberId)}))};
+   return {...plan,parties:parties.map(p=>({id:p.id,name:p.name,field:z.enum(fields).parse(p.field),raid:p.raid,capacity:p.capacity,leaderId:p.leaderId,memberIds:rows.filter(r=>r.partyId===p.id).map(r=>r.memberId)}))};
  }
  app.get(base+'/:id',wrap(async(req,res)=>{
    const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
