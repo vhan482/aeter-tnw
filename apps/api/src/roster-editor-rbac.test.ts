@@ -5,7 +5,7 @@ import request from 'supertest';
 import {randomUUID} from 'node:crypto';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import {eq} from 'drizzle-orm';
-import {officerAccounts,officerSessions,officerAudit,rosterPlans,rosterPlanHistory} from './db/schema.js';
+import {officerAccounts,officerSessions,officerAudit,rosterPlans,rosterPlanHistory,rosterAssignments,rosterParties} from './db/schema.js';
 import {createApp} from './app.js';
 import {loadConfig} from './config.js';
 import {hashPassword} from './auth/password.js';
@@ -94,8 +94,15 @@ test('leader provisions roster editor; authenticated writes limited to formation
   await leader.post('/api/officers/'+editorId+'/disable').set('Origin',origin).expect(204);
   await editor.get(base).expect(401);
  }finally{
-  if(planId){await db.delete(rosterPlanHistory).where(eq(rosterPlanHistory.planId,planId));await db.delete(rosterPlans).where(eq(rosterPlans.id,planId));}
-  for(const account of [editorId,leaderId])if(account){await db.delete(officerSessions).where(eq(officerSessions.officerId,account));await db.delete(officerAudit).where(eq(officerAudit.targetId,account));await db.delete(officerAccounts).where(eq(officerAccounts.id,account));}
-  await pool.end();
+  try{
+   // Fixture-only cleanup in FK dependency order. Production archive behavior is unchanged.
+   if(planId){
+    await db.delete(rosterAssignments).where(eq(rosterAssignments.planId,planId));
+    await db.delete(rosterParties).where(eq(rosterParties.planId,planId));
+    await db.delete(rosterPlanHistory).where(eq(rosterPlanHistory.planId,planId));
+    await db.delete(rosterPlans).where(eq(rosterPlans.id,planId));
+   }
+   for(const account of [editorId,leaderId])if(account){await db.delete(officerSessions).where(eq(officerSessions.officerId,account));await db.delete(officerAudit).where(eq(officerAudit.targetId,account));await db.delete(officerAccounts).where(eq(officerAccounts.id,account));}
+  }finally{await pool.end();}
  }
 });
