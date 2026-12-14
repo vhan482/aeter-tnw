@@ -4,13 +4,14 @@ import {and,asc,desc,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import type {NodePgDatabase} from 'drizzle-orm/node-postgres';
 import {z} from 'zod';
-import {members,memberAliases,memberWorkbookImports,mirrorWorldSessions,mirrorWorldBosses,mirrorWorldResults,leagueMatches,leagueWorkbookImports,leaguePlayerTabResults,rosterPlans,rosterParties,rosterAssignments,rosterPlanHistory} from '../db/schema.js';
-import {actor,conflict,handleConstraint,invalid,noStore,notFound,rosterEditorOnly,wrap,type Guards} from '../ops/common.js';
+import {officerAccounts,members,memberAliases,memberWorkbookImports,mirrorWorldSessions,mirrorWorldBosses,mirrorWorldResults,leagueMatches,leagueWorkbookImports,leaguePlayerTabResults,rosterPlans,rosterParties,rosterAssignments,rosterPlanHistory} from '../db/schema.js';
+import {actor,conflict,handleConstraint,invalid,noStore,notFound,rosterEditorOnly,wrap,type Guards,type Officer} from '../ops/common.js';
 import {planRegistrySync} from '../roster/snapshot-sync.js';
 import {workbookPlannerStats,screenshotPlannerStats,type FieldStats} from './league-intelligence.js';
 import type {LeagueTabRow} from '../league/metrics.js';
 import {estimateCharacterPower} from '../mirror/damage.js';
-import {planInput,planIssues,isCurrentMember,type PlanInput} from './validation.js';
+import {fields,planInput,planIssues,isCurrentMember,scopeAllowsPlan,type PlanInput} from './validation.js';
+import {canEditRoster,isRole,isRosterScope,validRosterScope} from '../auth/roles.js';
 
 const base='/api/management/roster-plans',uuid=z.string().uuid();
 const active=(id:string)=>and(eq(rosterPlans.id,id),isNull(rosterPlans.archivedAt));
@@ -64,7 +65,7 @@ export function registerPlannerRoutes(app:Express,pool:pg.Pool,guards:Guards){
  async function formation(reader:Reader,plan:typeof rosterPlans.$inferSelect){
    const parties=await reader.select().from(rosterParties).where(eq(rosterParties.planId,plan.id)).orderBy(asc(rosterParties.ordinal));
    const rows=await reader.select().from(rosterAssignments).where(eq(rosterAssignments.planId,plan.id)).orderBy(asc(rosterAssignments.ordinal));
-   return {...plan,parties:parties.map(p=>({id:p.id,name:p.name,field:p.field,raid:p.raid,capacity:p.capacity,leaderId:p.leaderId,memberIds:rows.filter(r=>r.partyId===p.id).map(r=>r.memberId)}))};
+   return {...plan,parties:parties.map(p=>({id:p.id,name:p.name,field:z.enum(fields).parse(p.field),raid:p.raid,capacity:p.capacity,leaderId:p.leaderId,memberIds:rows.filter(r=>r.partyId===p.id).map(r=>r.memberId)}))};
  }
  app.get(base+'/:id',wrap(async(req,res)=>{
    const id=uuid.safeParse(req.params.id);if(!id.success){invalid(res);return;}
@@ -74,15 +75,19 @@ export function registerPlannerRoutes(app:Express,pool:pg.Pool,guards:Guards){
    });
    if(!result){notFound(res);return;}res.json({plan:result});
  }));
- async function write(id:string|null,version:number|null,input:PlanInput,officerId:string):Promise<WriteOutcome>{
+ async function write(id:string|null,version:number|null,input:PlanInput,officer:Officer):Promise<WriteOutcome>{
    const problems=planIssues(input);if(problems.length)return {error:problems.join('; '),status:422} as const;
    return db.transaction(async tx=>{
+     const officerId=officer.id;
+     const [account]=await tx.select().from(officerAccounts).where(eq(officerAccounts.id,officerId)).for('share');
+     if(!account?.active||account.mustChangePassword||!isRole(account.role)||!isRosterScope(account.rosterScope)||!validRosterScope(account.role,account.rosterScope)||!canEditRoster(account.role)||account.role!==officer.role||account.rosterScope!==officer.rosterScope)return {error:'Account access changed; sign in again',status:403} as const;
      let existing:typeof rosterPlans.$inferSelect|undefined;
      if(id){
        [existing]=await tx.select().from(rosterPlans).where(active(id)).for('update');
        if(!existing)return {error:'Formation not found',status:404} as const;
        if(existing.version!==version)return {error:'Another officer changed this formation; reopen it before saving',status:409} as const;
      }
+     if(!scopeAllowsPlan(account.rosterScope,existing?await formation(tx,existing):null,input))return {error:'Your roster access is limited to '+account.rosterScope+' battlefield in an existing formation; other battlefields, reserves and formation settings are read-only',status:403} as const;
      const memberIds=input.parties.flatMap(p=>p.memberIds);
      if(memberIds.length){
        const people=await tx.select({id:members.id,status:members.memberStatus}).from(members).where(inArray(members.id,memberIds)).orderBy(members.id).for('share');
@@ -103,13 +108,13 @@ export function registerPlannerRoutes(app:Express,pool:pg.Pool,guards:Guards){
  }
  app.post(base,guards.csrf,rosterEditorOnly,wrap(async(req,res)=>{
    const b=planInput.safeParse(req.body);if(!b.success){invalid(res);return;}
-   try{const result=await write(null,null,b.data,actor(res).id);if('error' in result){res.status(result.status).json({error:result.error});return;}res.status(201).json(result);}catch(e){if(!handleConstraint(e,res))throw e;}
+   try{const result=await write(null,null,b.data,actor(res));if('error' in result){res.status(result.status).json({error:result.error});return;}res.status(201).json(result);}catch(e){if(!handleConstraint(e,res))throw e;}
  }));
  app.put(base+'/:id',guards.csrf,rosterEditorOnly,wrap(async(req,res)=>{
    const id=uuid.safeParse(req.params.id),b=planInput.extend({version:z.number().int().min(1)}).safeParse(req.body);
    if(!id.success||!b.success){invalid(res);return;}
    const {version,...input}=b.data;
-   try{const result=await write(id.data,version,input,actor(res).id);if('error' in result){res.status(result.status).json({error:result.error});return;}res.json(result);}catch(e){if(!handleConstraint(e,res))throw e;}
+   try{const result=await write(id.data,version,input,actor(res));if('error' in result){res.status(result.status).json({error:result.error});return;}res.json(result);}catch(e){if(!handleConstraint(e,res))throw e;}
  }));
  app.delete(base+'/:id',guards.csrf,wrap(async(req,res)=>{
    if(actor(res).role!=='GUILD_LEADER'){res.status(403).json({error:'Guild Leader access required'});return;}

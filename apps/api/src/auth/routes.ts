@@ -20,12 +20,13 @@ import { registerEvidenceRoutes } from '../evidence/routes.js';
 import { registerMirrorWorldRoutes } from '../mirror/routes.js';
 import { registerLeagueRoutes } from '../league/routes.js';
 
-import {isRole,provisionableRoles,rosterEditorAllowed,type Role} from './roles.js';
+import {isRole,isRosterScope,validRosterScope,rosterScopes,provisionableRoles,rosterEditorAllowed,type Role,type RosterScope} from './roles.js';
 type Officer = {
   id: string;
   username: string;
   displayName: string;
   role: Role;
+  rosterScope: RosterScope;
   mustChangePassword: boolean;
 };
 const COOKIE = 'aeter_session';
@@ -37,8 +38,10 @@ const createOfficer = z.object({
   username: USERNAME,
   displayName: z.string().trim().min(1).max(80),
   role: z.enum(provisionableRoles),
+  rosterScope: z.enum(rosterScopes).default('ALL'),
   temporaryPassword: PASSWORD.optional()
-}).strict();
+}).strict().refine(v=>validRosterScope(v.role,v.rosterScope));
+const changeAccess=z.object({role:z.enum(provisionableRoles),rosterScope:z.enum(rosterScopes),expectedRole:z.enum(provisionableRoles),expectedRosterScope:z.enum(rosterScopes)}).strict().refine(v=>validRosterScope(v.role,v.rosterScope));
 const changePassword = z.object({ currentPassword: z.string().min(1).max(128), newPassword: PASSWORD }).strict();
 const resetPassword = z.object({ temporaryPassword: PASSWORD.optional() }).strict();
 // 24 random bytes = 192 bits; never persist or log plaintext.
@@ -62,7 +65,7 @@ function cookieSettings(config: ApiConfig) {
 }
 function publicOfficer(user: Officer) {
   return { id: user.id, username: user.username, displayName: user.displayName,
-    role: user.role, mustChangePassword: user.mustChangePassword };
+    role: user.role, rosterScope:user.rosterScope, mustChangePassword: user.mustChangePassword };
 }
 function handler(fn: (req: Request, res: Response) => Promise<unknown>) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -112,6 +115,7 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
       username: officerAccounts.username,
       displayName: officerAccounts.displayName,
       role: officerAccounts.role,
+      rosterScope:officerAccounts.rosterScope,
       mustChangePassword: officerAccounts.mustChangePassword
     }).from(officerSessions).innerJoin(officerAccounts,
       eq(officerSessions.officerId, officerAccounts.id))
@@ -119,7 +123,7 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
         gt(officerSessions.expiresAt, new Date()),
         eq(officerAccounts.active, true))).limit(1);
     const found = records[0];
-    if (!found || !isRole(found.role)) {
+    if (!found || !isRole(found.role) || !isRosterScope(found.rosterScope) || !validRosterScope(found.role,found.rosterScope)) {
       res.status(401).json({ error: 'Sign in required' });
       return;
     }
@@ -157,7 +161,7 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
     const session=newSession(account.id);
     const current=await db.transaction(async tx=>{
       const [locked]=await tx.select().from(officerAccounts).where(eq(officerAccounts.id,account.id)).for('update');
-      if(!locked?.active||locked.passwordHash!==account.passwordHash)return null;
+      if(!locked?.active||locked.passwordHash!==account.passwordHash||!isRole(locked.role)||!isRosterScope(locked.rosterScope)||!validRosterScope(locked.role,locked.rosterScope))return null;
       await tx.insert(officerSessions).values(session.values);
       await tx.insert(officerAudit).values({actorId:account.id,targetId:account.id,action:'LOGIN'});
       return locked;
@@ -210,7 +214,7 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
   app.get('/api/officers', authenticate, ready, leaderOnly, handler(async (_req, res) => {
     const users = await db.select({
       id: officerAccounts.id, username: officerAccounts.username,
-      displayName: officerAccounts.displayName, role: officerAccounts.role,
+      displayName: officerAccounts.displayName, role: officerAccounts.role, rosterScope:officerAccounts.rosterScope,
       active: officerAccounts.active, mustChangePassword: officerAccounts.mustChangePassword
     }).from(officerAccounts).orderBy(desc(officerAccounts.createdAt));
     res.json({ officers: users });
@@ -224,13 +228,35 @@ export function registerAuthRoutes(app: Express, pool: pg.Pool, config: ApiConfi
     const created=await db.transaction(async tx=>{
       const rows=await tx.insert(officerAccounts).values({
         username:parsed.data.username,displayName:parsed.data.displayName,
-        passwordHash:hash,role:parsed.data.role,mustChangePassword:true
+        passwordHash:hash,role:parsed.data.role,rosterScope:parsed.data.rosterScope,mustChangePassword:true
       }).onConflictDoNothing({target:officerAccounts.username}).returning({id:officerAccounts.id});
       if(rows.length)await tx.insert(officerAudit).values({actorId:officerFrom(res).id,targetId:rows[0].id,action:'OFFICER_CREATED'});
       return rows;
     });
     if(!created.length){res.status(409).json({error:'Username already exists'});return;}
     res.status(201).json({id:created[0].id,...(parsed.data.temporaryPassword===undefined?{temporaryPassword,username:parsed.data.username}:{})});
+  }));
+
+  app.put('/api/officers/:id/access', csrf, authenticate, ready, leaderOnly, handler(async(req,res)=>{
+    const id=idParam.safeParse(req.params.id), parsed=changeAccess.safeParse(req.body);
+    if(!id.success||!parsed.success){res.status(400).json({error:'Invalid account access'});return;}
+    const actor=officerFrom(res), next=parsed.data;
+    if(id.data===actor.id){res.status(403).json({error:'Cannot change own access'});return;}
+    const outcome=await db.transaction(async tx=>{
+      const [before]=await tx.select().from(officerAccounts).where(eq(officerAccounts.id,id.data)).for('update');
+      if(!before?.active)return 'missing';
+      if(before.role==='GUILD_LEADER')return 'forbidden';
+      if(before.role!==next.expectedRole||before.rosterScope!==next.expectedRosterScope)return 'conflict';
+      if(before.role===next.role&&before.rosterScope===next.rosterScope)return 'ok';
+      await tx.update(officerAccounts).set({role:next.role,rosterScope:next.rosterScope,updatedAt:new Date()}).where(eq(officerAccounts.id,id.data));
+      await tx.delete(officerSessions).where(eq(officerSessions.officerId,id.data));
+      await tx.insert(officerAudit).values({actorId:actor.id,targetId:id.data,action:'ACCESS:'+before.role+'/'+before.rosterScope+'>'+next.role+'/'+next.rosterScope});
+      return 'ok';
+    });
+    if(outcome==='missing'){res.status(404).json({error:'Officer not found'});return;}
+    if(outcome==='forbidden'){res.status(403).json({error:'Guild Leader access cannot be changed here'});return;}
+    if(outcome==='conflict'){res.status(409).json({error:'Access changed; reload accounts before retrying'});return;}
+    res.status(204).end();
   }));
 
   app.post('/api/officers/:id/reset-password', csrf, authenticate, ready, leaderOnly, handler(async (req, res) => {

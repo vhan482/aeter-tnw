@@ -1,6 +1,10 @@
 /** Account roles are management permissions, not in-game guild ranks. */
 export const roles=['GUILD_LEADER','OFFICER','CLERK','ROSTER_EDITOR'] as const;
 export type Role=typeof roles[number];
+export const rosterScopes=['ALL','MAIN','SUB'] as const;
+export type RosterScope=typeof rosterScopes[number];
+export function isRosterScope(value:string):value is RosterScope{return rosterScopes.some(scope=>scope===value);}
+export function validRosterScope(role:Role,scope:RosterScope){return role==='ROSTER_EDITOR'||scope==='ALL';}
 export const provisionableRoles=['OFFICER','CLERK','ROSTER_EDITOR'] as const;
 export function isRole(value:string):value is Role{return roles.some(role=>role===value);}
 export function canReview(role:Role){return role==='GUILD_LEADER'||role==='OFFICER';}

@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import type {RosterScope} from '../auth/roles.js';
 const label=z.string().trim().min(1).max(80).refine(s=>!/[\x00-\x1f\x7f]/.test(s));
 export const fields=['MAIN','SUB','RESERVE'] as const;
 export const partyInput=z.object({id:z.string().uuid(),name:label,field:z.enum(fields),raid:label.nullable(),capacity:z.number().int().min(1).max(10),memberIds:z.array(z.string().uuid()).max(10),leaderId:z.string().uuid().nullable()}).strict();
@@ -20,3 +21,15 @@ export function planIssues(plan:PlanInput):string[]{
  return [...new Set(errors)];
 }
 export const isCurrentMember=(status:string)=>['ACTIVE','INACTIVE','ON_LEAVE'].includes(status);
+
+/** Scoped editors may edit their battlefield only, in an existing shared formation.
+ * The other fields retain their party IDs, metadata, member ordering and relative party ordering.
+ * The shared pool is available only for currently unassigned players.
+ */
+export function scopeAllowsPlan(scope:RosterScope,before:PlanInput|null,after:PlanInput):boolean{
+ if(scope==='ALL')return true;
+ if(scope!=='MAIN'&&scope!=='SUB'||!before)return false;
+ if(before.name!==after.name||before.eventOn!==after.eventOn||before.mainCapacity!==after.mainCapacity||before.subCapacity!==after.subCapacity)return false;
+ const protectedParties=(p:PlanInput)=>p.parties.filter(x=>x.field!==scope).map(x=>[x.id,x.name,x.field,x.raid,x.capacity,x.leaderId,x.memberIds]);
+ return JSON.stringify(protectedParties(before))===JSON.stringify(protectedParties(after));
+}
